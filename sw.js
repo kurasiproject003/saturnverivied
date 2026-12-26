@@ -2,27 +2,28 @@
  * sw.js — Service Worker khusus repo watermark-saturnverfied
  * CACHE_NAME terpisah dari monitoring-cs-inkes agar tidak pernah bentrok.
  */
-const CACHE_NAME = "watermark-saturnverfied-v1-20261226-r2";
+const CACHE_NAME = "watermark-saturnverfied-v1-20261226-r4";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=20261226-1-r2",
+  "./style.css?v=20261226-1-r4",
   "./style.css",
-  "./app.js?v=20261226-1-r2",
+  "./app.js?v=20261226-1-r4",
   "./app.js",
-  "./watermark.js?v=20261226-1-r2",
+  "./watermark.js?v=20261226-1-r4",
   "./watermark.js",
-  "./offline-db.js?v=20261226-1-r2",
+  "./offline-db.js?v=20261226-1-r4",
   "./offline-db.js",
-  "./sync.js?v=20261226-1-r2",
+  "./sync.js?v=20261226-1-r4",
   "./sync.js",
-  "./firebase-config.js?v=20261226-1-r2",
+  "./firebase-config.js?v=20261226-1-r4",
   "./firebase-config.js",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
-  "./icon-maskable-512.png"
+  "./icon-maskable-512.png",
+  "./logo-saturnus.webp"
 ];
 
 // Aset opsional (disalin dari root monitoring-cs-inkes). Gagal 404 tidak menggagalkan install SW.
@@ -30,7 +31,6 @@ const OPTIONAL_ASSETS = [
   "./NotoSansExtraCondensed-Medium.woff2",
   "./NotoSansExtraCondensed-SemiBold.woff2",
   "./NotoSansExtraCondensed-Bold.woff2",
-  "./logo-saturnus.webp",
   "./ironman-head.webp",
   "./logo-INKES.webp",
   "./logo-INKES.png",
@@ -76,7 +76,7 @@ self.addEventListener("fetch", (event) => {
   // Font & aset gambar: Cache-first (instan saat offline)
   if (/\.(woff2|webp|png|jpg|jpeg|svg)$/i.test(url.pathname)) {
     event.respondWith(
-      caches.match(req).then((cached) => {
+      caches.match(req, { ignoreSearch: true }).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((resp) => {
           if (resp && resp.ok) {

@@ -193,7 +193,7 @@
             code: item.code,
             verifyCode: item.code,
             uid: user.uid,
-            personName: user.displayName || user.email || "Petugas",
+            personName: (item.personName || (global.localStorage && localStorage.getItem("wdh_wm_custom_person_v1")) || "").trim() || user.displayName || user.email || "Petugas",
             userName: user.displayName || user.email || "Petugas",
             userEmail: user.email || "",
             dateKey: dateKeyVal,
@@ -223,7 +223,7 @@
             archivedAt: null,
             syncedAtMs: Date.now(),
             syncedAt: fv.serverTimestamp(),
-            appVersion: "V1-r2"
+            appVersion: "V1-r4"
           };
 
           await ctx.db

@@ -64,34 +64,54 @@
       DEFAULT_HEADER_TITLE: "LAPORAN HARIAN",
       getTemplate: () => core.getTemplate(),
       setTemplate: (tpl) => core.setTemplate(tpl),
-      getSettings: () => ({
-        template: core.getTemplate(),
-        panelAlpha: core.getPanelAlpha(),
-        helmetAlpha: core.getHelmetAlpha(),
-        cardScale: core.getCardScale(),
-        headerTitle: core.getHeaderTitle(),
-        topLogo: core.getCustomTopLogo(),
-        topLogoAlpha: core.getTopLogoAlpha(),
-        showAddress: core.getShowAddress(),
-        showCoords: core.getShowCoords(),
-        address: core.getCustomAddress(),
-        coords: core.getCustomCoords(),
-        area: (localStorage.getItem(WM_KEYS.customArea) || "").trim()
-      }),
+      getSettings: () => {
+        const customAddr = core.getCustomAddress();
+        const customCrds = core.getCustomCoords();
+        const customLogo = core.getCustomTopLogo();
+        const customArea = (localStorage.getItem(WM_KEYS.customArea) || "").trim();
+        const customPerson = (localStorage.getItem("wdh_wm_custom_person_v1") || "").trim();
+        return {
+          template: core.getTemplate(),
+          panelAlpha: core.getPanelAlpha(),
+          helmetAlpha: core.getHelmetAlpha(),
+          cardScale: core.getCardScale(),
+          headerTitle: core.getHeaderTitle(),
+          topLogo: customLogo,
+          customTopLogo: customLogo,
+          showTopLogo: typeof core.getShowTopLogo === "function" ? core.getShowTopLogo() : true,
+          topLogoAlpha: 1,
+          showAddress: core.getShowAddress(),
+          showCoords: core.getShowCoords(),
+          address: customAddr,
+          customAddress: customAddr,
+          coords: customCrds,
+          customCoords: customCrds,
+          area: customArea,
+          personName: customPerson,
+          customPersonName: customPerson
+        };
+      },
       applySettings: (patch = {}) => {
         if (patch.template !== undefined) core.setTemplate(patch.template);
         if (patch.headerTitle !== undefined) core.setHeaderTitle(patch.headerTitle);
         if (patch.panelAlpha !== undefined) core.setPanelAlpha(patch.panelAlpha);
         if (patch.helmetAlpha !== undefined) core.setHelmetAlpha(patch.helmetAlpha);
         if (patch.cardScale !== undefined) core.setCardScale(patch.cardScale);
-        if (patch.topLogoAlpha !== undefined) core.setTopLogoAlpha(patch.topLogoAlpha);
+        if (patch.showTopLogo !== undefined && typeof core.setShowTopLogo === "function") core.setShowTopLogo(Boolean(patch.showTopLogo));
         if (patch.topLogo !== undefined) core.setCustomTopLogo(patch.topLogo);
         if (patch.showAddress !== undefined) core.setShowAddress(patch.showAddress);
         if (patch.showCoords !== undefined) core.setShowCoords(patch.showCoords);
-        if (patch.address !== undefined) core.setCustomAddress(patch.address);
-        if (patch.coords !== undefined) core.setCustomCoords(patch.coords);
+        if (patch.customAddress !== undefined) core.setCustomAddress(patch.customAddress);
+        else if (patch.address !== undefined) core.setCustomAddress(patch.address);
+        if (patch.customCoords !== undefined) core.setCustomCoords(patch.customCoords);
+        else if (patch.coords !== undefined) core.setCustomCoords(patch.coords);
+        if (patch.customTopLogo !== undefined) core.setCustomTopLogo(patch.customTopLogo);
         if (patch.area !== undefined) {
           localStorage.setItem(WM_KEYS.customArea, String(patch.area || "").trim());
+        }
+        if (patch.personName !== undefined || patch.customPersonName !== undefined) {
+          const pVal = String((patch.personName !== undefined ? patch.personName : patch.customPersonName) || "").trim();
+          try { localStorage.setItem("wdh_wm_custom_person_v1", pVal); } catch (_) {}
         }
         // Reset cached logo promise so top logo reloads on next draw
         logosLoadingPromise = null;
@@ -119,7 +139,8 @@
         const isVideo = Boolean(opts.includeSeconds);
         const parts = core.getJakartaParts(now);
         const areaStr = String(opts.area || localStorage.getItem(WM_KEYS.customArea) || "SEMUA AREA").trim();
-        const personStr = String(opts.personName || "Petugas").trim();
+        const savedPerson = (localStorage.getItem("wdh_wm_custom_person_v1") || "").trim();
+        const personStr = String(savedPerson || opts.personName || "Petugas").trim();
         const meta = {
           template: opts.template || core.getTemplate(),
           waktuText: opts.waktuText || (isVideo ? parts.waktuVideo : parts.waktuPhoto),
@@ -198,20 +219,19 @@
     // Modal Pengaturan
     settingsModal: $("settingsModal"),
     btnCloseSettingsX: $("btnCloseSettingsX"),
+    inputCustomPerson: $("inputCustomPerson"),
+    btnResetCustomPerson: $("btnResetCustomPerson"),
     wmHeaderTitleInput: $("wmHeaderTitleInput"),
     btnResetHeaderTitle: $("btnResetHeaderTitle"),
     panelAlphaRange: $("panelAlphaRange"),
     panelAlphaVal: $("panelAlphaVal"),
-    helmetAlphaRange: $("helmetAlphaRange"),
-    helmetAlphaVal: $("helmetAlphaVal"),
     cardScaleRange: $("cardScaleRange"),
     cardScaleVal: $("cardScaleVal"),
+    toggleShowTopLogo: $("toggleShowTopLogo"),
     wmTopLogoPreview: $("wmTopLogoPreview"),
     wmTopLogoFileInput: $("wmTopLogoFileInput"),
     btnPickTopLogo: $("btnPickTopLogo"),
     btnResetTopLogo: $("btnResetTopLogo"),
-    topLogoAlphaRange: $("topLogoAlphaRange"),
-    topLogoAlphaVal: $("topLogoAlphaVal"),
     toggleShowAddress: $("toggleShowAddress"),
     inputCustomAddress: $("inputCustomAddress"),
     toggleShowCoords: $("toggleShowCoords"),
@@ -758,7 +778,8 @@
 
     const user = window.WDHSync.getUser();
     if (user) {
-      el.authLabel.textContent = `Akun: ${user.displayName || user.email || "Aktif"}`;
+      const pName = (localStorage.getItem("wdh_wm_custom_person_v1") || "").trim();
+      el.authLabel.textContent = `Akun: ${pName || user.displayName || user.email || "Aktif"}`;
       el.btnLoginGoogle.hidden = true;
       el.btnSignOut.hidden = false;
     } else {
@@ -857,15 +878,13 @@
     activeSettingsSnapshot = Object.assign({}, s);
     pendingLogoDraft = undefined;
 
+    el.inputCustomPerson.value = s.personName || "";
     el.wmHeaderTitleInput.value = s.headerTitle;
     el.panelAlphaRange.value = String(Math.round(s.panelAlpha * 100));
     el.panelAlphaVal.textContent = `${Math.round(s.panelAlpha * 100)}%`;
-    el.helmetAlphaRange.value = String(Math.round(s.helmetAlpha * 100));
-    el.helmetAlphaVal.textContent = `${Math.round(s.helmetAlpha * 100)}%`;
     el.cardScaleRange.value = String(Math.round(s.cardScale * 100));
     el.cardScaleVal.textContent = `${Math.round(s.cardScale * 100)}%`;
-    el.topLogoAlphaRange.value = String(Math.round(s.topLogoAlpha * 100));
-    el.topLogoAlphaVal.textContent = `${Math.round(s.topLogoAlpha * 100)}%`;
+    el.toggleShowTopLogo.checked = s.showTopLogo !== false;
     el.toggleShowAddress.checked = s.showAddress;
     el.inputCustomAddress.value = s.customAddress;
     el.toggleShowCoords.checked = s.showCoords;
@@ -891,11 +910,11 @@
 
   async function saveSettings() {
     const patch = {
+      personName: el.inputCustomPerson.value.trim(),
       headerTitle: el.wmHeaderTitleInput.value.trim() || window.WDHWatermark.DEFAULT_HEADER_TITLE,
       panelAlpha: Number(el.panelAlphaRange.value) / 100,
-      helmetAlpha: Number(el.helmetAlphaRange.value) / 100,
       cardScale: Number(el.cardScaleRange.value) / 100,
-      topLogoAlpha: Number(el.topLogoAlphaRange.value) / 100,
+      showTopLogo: el.toggleShowTopLogo.checked,
       showAddress: el.toggleShowAddress.checked,
       customAddress: el.inputCustomAddress.value.trim(),
       showCoords: el.toggleShowCoords.checked,
@@ -1069,20 +1088,17 @@
     el.btnCloseSettingsX.addEventListener("click", () => closeSettings(true));
     el.btnCancelSettings.addEventListener("click", () => closeSettings(true));
     el.btnSaveSettings.addEventListener("click", saveSettings);
+    el.btnResetCustomPerson.addEventListener("click", () => {
+      el.inputCustomPerson.value = "";
+    });
     el.btnResetHeaderTitle.addEventListener("click", () => {
       el.wmHeaderTitleInput.value = window.WDHWatermark.DEFAULT_HEADER_TITLE;
     });
     el.panelAlphaRange.addEventListener("input", () => {
       el.panelAlphaVal.textContent = `${el.panelAlphaRange.value}%`;
     });
-    el.helmetAlphaRange.addEventListener("input", () => {
-      el.helmetAlphaVal.textContent = `${el.helmetAlphaRange.value}%`;
-    });
     el.cardScaleRange.addEventListener("input", () => {
       el.cardScaleVal.textContent = `${el.cardScaleRange.value}%`;
-    });
-    el.topLogoAlphaRange.addEventListener("input", () => {
-      el.topLogoAlphaVal.textContent = `${el.topLogoAlphaRange.value}%`;
     });
     el.btnPickTopLogo.addEventListener("click", () => el.wmTopLogoFileInput.click());
     el.wmTopLogoFileInput.addEventListener("change", async (ev) => {
@@ -1165,7 +1181,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261226-1-r2").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261226-1-r4").catch(() => {});
     });
   }
 

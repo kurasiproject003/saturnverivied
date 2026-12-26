@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261226-1-r2" />
+  <link rel="stylesheet" href="./style.css?v=20261226-1-r4" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="Saturn Verified" />
       <div>
         <h1 class="brand-title">Saturn Verified Offline</h1>
-        <span class="brand-sub">V1 r2 • Simpan Galeri &amp; Share WA</span>
+        <span class="brand-sub">V1 r4 • Simpan Galeri &amp; Share WA</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -184,6 +184,14 @@
       </div>
 
       <div class="field">
+        <label for="inputCustomPerson">Nama Petugas (Custom)</label>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="text" id="inputCustomPerson" maxlength="48" placeholder="Contoh: Khusnul Adim (Kosongkan = ikut akun)" />
+          <button type="button" class="btn-bare is-gold" id="btnResetCustomPerson">Reset</button>
+        </div>
+      </div>
+
+      <div class="field">
         <label for="wmHeaderTitleInput">Judul Header Kartu (mis. LAPORAN HARIAN / EVENT)</label>
         <div style="display:flex; gap:8px; align-items:center;">
           <input type="text" id="wmHeaderTitleInput" maxlength="42" placeholder="LAPORAN HARIAN" />
@@ -199,13 +207,6 @@
         <input type="range" id="panelAlphaRange" min="0" max="100" step="1" />
       </div>
 
-      <div class="slider-row">
-        <div class="slider-row-head">
-          <span>Transparansi Kepala Armor</span>
-          <strong id="helmetAlphaVal">28%</strong>
-        </div>
-        <input type="range" id="helmetAlphaRange" min="0" max="100" step="1" />
-      </div>
 
       <div class="slider-row">
         <div class="slider-row-head">
@@ -215,6 +216,10 @@
         <input type="range" id="cardScaleRange" min="70" max="130" step="1" />
       </div>
 
+      <div class="toggle-line">
+        <label for="toggleShowTopLogo">Tampilkan Logo di Atas Judul Laporan</label>
+        <input type="checkbox" id="toggleShowTopLogo" />
+      </div>
       <div class="field">
         <label>Logo Kustom di Atas Judul Laporan</label>
         <div class="logo-preview-wrap">
@@ -225,13 +230,6 @@
         </div>
       </div>
 
-      <div class="slider-row">
-        <div class="slider-row-head">
-          <span>Transparansi Logo Kustom</span>
-          <strong id="topLogoAlphaVal">100%</strong>
-        </div>
-        <input type="range" id="topLogoAlphaRange" min="0" max="100" step="1" />
-      </div>
 
       <div class="toggle-line">
         <label for="toggleShowAddress">Tampilkan Baris Alamat</label>
@@ -267,10 +265,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261226-1-r2"></script>
-  <script src="./offline-db.js?v=20261226-1-r2"></script>
-  <script src="./watermark.js?v=20261226-1-r2"></script>
-  <script src="./sync.js?v=20261226-1-r2"></script>
-  <script src="./app.js?v=20261226-1-r2"></script>
+  <script src="./firebase-config.js?v=20261226-1-r4"></script>
+  <script src="./offline-db.js?v=20261226-1-r4"></script>
+  <script src="./watermark.js?v=20261226-1-r4"></script>
+  <script src="./sync.js?v=20261226-1-r4"></script>
+  <script src="./app.js?v=20261226-1-r4"></script>
 </body>
 </html>

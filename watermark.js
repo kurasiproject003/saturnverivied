@@ -178,6 +178,15 @@
     customTopLogoImg = img;
     return customTopLogoReady;
   }
+  function getShowTopLogo() {
+    try {
+      const v = localStorage.getItem("wdh_wm_show_top_logo_v1");
+      return v === null ? true : v === "1" || v === "true";
+    } catch (_) { return true; }
+  }
+  function setShowTopLogo(val) {
+    try { localStorage.setItem("wdh_wm_show_top_logo_v1", val ? "1" : "0"); } catch (_) {}
+  }
   function getCustomTopLogo() {
     if (!customTopLogoDataUrl) {
       customTopLogoDataUrl = readStorage(STORAGE_KEY_CUSTOM_TOP_LOGO, "");
@@ -427,9 +436,9 @@
       return Promise.resolve(false);
     }
     var specs = [
-      { weight: "500", file: "./NotoSansExtraCondensed-Medium.woff2?v=20261226-68" },
-      { weight: "600", file: "./NotoSansExtraCondensed-SemiBold.woff2?v=20261226-68" },
-      { weight: "700", file: "./NotoSansExtraCondensed-Bold.woff2?v=20261226-68" },
+      { weight: "500", file: "./NotoSansExtraCondensed-Medium.woff2" },
+      { weight: "600", file: "./NotoSansExtraCondensed-SemiBold.woff2" },
+      { weight: "700", file: "./NotoSansExtraCondensed-Bold.woff2" },
     ];
     wmFontsPromise = Promise.all(
       specs.map(function (sp) {
@@ -592,11 +601,7 @@
     return name;
   }
 
-  function getHelmetAlpha() {
-    var raw = parseFloat(readStorage(STORAGE_KEY_ALPHA, DEFAULT_CONFIG.helmetAlpha));
-    if (isNaN(raw)) return DEFAULT_CONFIG.helmetAlpha;
-    return Math.max(0, Math.min(1, raw));
-  }
+  function getHelmetAlpha() { return 0; }
 
   function setHelmetAlpha(alpha) {
     var num = parseFloat(alpha);
@@ -607,11 +612,7 @@
     return clamped;
   }
 
-  function getTopLogoAlpha() {
-    var raw = parseFloat(readStorage(STORAGE_KEY_TOP_LOGO_ALPHA, DEFAULT_CONFIG.topLogoAlpha));
-    if (isNaN(raw)) return DEFAULT_CONFIG.topLogoAlpha;
-    return Math.max(0, Math.min(1, raw));
-  }
+  function getTopLogoAlpha() { return 1; }
 
   function setTopLogoAlpha(alpha) {
     var num = parseFloat(alpha);
@@ -2445,6 +2446,7 @@
   }
 
   function drawCustomTopLogo(ctx, m, u, tplName, logos) {
+    if (!getShowTopLogo()) return;
     getCustomTopLogo();
     var img = (customTopLogoImg && customTopLogoImg.complete && customTopLogoImg.naturalWidth > 0)
       ? customTopLogoImg
@@ -2531,6 +2533,8 @@
     setCustomBg: setCustomBg,
     getCustomTopLogo: getCustomTopLogo,
     setCustomTopLogo: setCustomTopLogo,
+    getShowTopLogo: getShowTopLogo,
+    setShowTopLogo: setShowTopLogo,
     getTopLogoAlpha: getTopLogoAlpha,
     setTopLogoAlpha: setTopLogoAlpha,
     getPanelAlpha: getPanelAlpha,
