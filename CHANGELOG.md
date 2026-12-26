@@ -1,5 +1,24 @@
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
+## V1 r5 — 2026-12-26 (Build: 20261226-1-r5)
+**Status:** Pembersihan antarmuka foto, strip Foto Terbaru + Lightbox zoom/hapus, dropdown Area & Keterangan, input Personil di layar utama, dan perbaikan bug kode asli/keterangan watermark
+**CACHE_NAME:** `watermark-saturnverfied-v1-20261226-r5`
+
+### Diperbaiki & Ditambahkan
+* **`index.html` & `style.css`:**
+  * Menghapus baris pilihan cepat preset (`Preset: Armor Polos | Armor InKes | Lama Soft`), tombol `Pilih dari Galeri`, kotak banner kode `WDH-...` + `Salin Kode`, teks status panjang, tombol `↓ Simpan Ulang`, dan tombol `Foto Baru` pada mode Foto — menyisakan **Ambil Foto** dan **Share WA**.
+  * Memindahkan kolom **Nama Personil / Petugas** ke luar modal Pengaturan, tepat di atas **Area / Lokasi** (tersimpan di `wdh_wm_custom_person_v1`).
+  * Mengubah **Area / Lokasi** menjadi dropdown `<select>` dari **Basement 1** hingga **Rooftop** (`Basement 1`, `Lt. 1`–`Lt. 8`, `Rooftop`, `All Area`, + opsi `Lainnya (ketik manual)…`).
+  * Mengubah **Keterangan (Opsional)** menjadi dropdown `<select>` (`(Tanpa keterangan)`, `Cek Rutin`, + opsi `Lainnya (ketik manual)…`).
+  * Menambahkan strip/grid **Foto Terbaru Diambil** beserta modal **Lightbox** (`Perbesar`/`Perkecil`, `Share WA`, dan `Hapus Foto` dengan konfirmasi).
+* **`offline-db.js`:** Menaikkan `DB_VERSION` ke `2` pada DB terpisah `wdh_saturn_offline_db_v1` dan menambah object store `recent_photos` (maks 20 foto terbaru lokal) tanpa menghapus `verify_queue` atau menyentuh DB web utama `monitoring-cs-inkes`.
+* **`watermark.js`:** Menambahkan penerusan `meta.areaText` pada `resolvedMeta` (100% *backward-compatible*) sehingga saat keterangan diisi, baris papan menampilkan format `Area : Basement 1 | Cek Rutin` tanpa mengotori kunci `localStorage` `wdh_wm_custom_area_v1`.
+* **`app.js`:**
+  * Memperbaiki *mismatch* parameter adapter `WDHWatermark.draw()` (`verifyCode` → `kodeAsli`, `date` → `now`, `isVideo` → `includeSeconds`, `userName` → `personName`, dan `areaText`) sehingga kode asli `WDH-...` dan nama akun login tampil akurat (tidak lagi `WDH-00000000-XXXXXX` / `Petugas`).
+  * Menyimpan keterangan pada kunci terpisah `wdh_saturn_last_note_v1` agar tidak memengaruhi web utama.
+* **`sync.js` & `sw.js`:** Menaikkan `appVersion` ke `V1-r5` dan `CACHE_NAME` ke `watermark-saturnverfied-v1-20261226-r5` (skema koleksi Firestore `photo_verifications` tetap identik).
+* **Aset Ikon & Font:** Ketiga ikon PNG baru (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) dan `logo-saturnus.webp` ikut disertakan. Ketiga file font `.woff2` tetap tidak disertakan karena sudah valid di repo.
+
 ## V1 r4 — 2026-12-26 (Build: 20261226-1-r4)
 **Status:** Rilis perbaikan tampilan modal pengaturan, aset logo Saturnus, dan konsistensi cache offline
 **CACHE_NAME:** `watermark-saturnverfied-v1-20261226-r4`

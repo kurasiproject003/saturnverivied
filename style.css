@@ -599,3 +599,226 @@ body {
 
 /* View helper */
 [hidden] { display: none !important; }
+
+
+/* Field Personil full-width di atas Area & Keterangan */
+.field-span-full {
+  grid-column: 1 / -1;
+}
+
+.field select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: rgba(5, 25, 30, 0.85);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23facc15' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+  cursor: pointer;
+}
+
+.field select option {
+  background-color: #061d22;
+  color: #f1f5f9;
+}
+
+/* Strip / Grid Foto Terbaru Diambil */
+.recent-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recent-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.recent-count {
+  font: 700 0.75rem/1 var(--font-mono);
+  color: var(--cyan);
+}
+
+.recent-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 520px) {
+  .recent-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.recent-thumb {
+  appearance: none;
+  border: 1px solid var(--line-subtle);
+  background: #020c0f;
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  position: relative;
+  aspect-ratio: 3 / 4;
+  display: block;
+  width: 100%;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.recent-thumb:hover,
+.recent-thumb:focus-visible {
+  border-color: var(--gold);
+  outline: none;
+}
+
+.recent-thumb:active {
+  transform: scale(0.98);
+}
+
+.recent-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.recent-thumb-meta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16px 6px 5px;
+  background: linear-gradient(transparent, rgba(2, 10, 12, 0.9));
+  color: #f8fafc;
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Tombol kompak di Lightbox */
+.btn-compact {
+  padding: 9px 16px;
+  font-size: 0.84rem;
+}
+
+/* Modal Lightbox Foto Terbaru (Perbesar / Share WA / Hapus) */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(2, 10, 12, 0.96);
+  display: flex;
+  flex-direction: column;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+}
+
+.lightbox-backdrop[hidden] { display: none; }
+
+.lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line-subtle);
+  padding-bottom: 8px;
+}
+
+.lightbox-heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lightbox-heading strong {
+  color: var(--gold);
+  font: 700 0.88rem/1.2 var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lightbox-heading span {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lightbox-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #010709;
+  border-radius: 12px;
+  border: 1px solid var(--line-subtle);
+}
+
+.lightbox-stage.is-zoomed {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.lightbox-stage img {
+  display: block;
+  width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  cursor: zoom-in;
+  transition: width 0.16s ease;
+  user-select: none;
+}
+
+.lightbox-stage.is-zoomed img {
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.lightbox-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.lightbox-zoom-group,
+.lightbox-action-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lightbox-zoom-val {
+  min-width: 42px;
+  text-align: center;
+  font: 700 0.78rem/1 var(--font-mono);
+  color: var(--text-main);
+}

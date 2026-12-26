@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261226-1-r4" />
+  <link rel="stylesheet" href="./style.css?v=20261226-1-r5" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="Saturn Verified" />
       <div>
         <h1 class="brand-title">Saturn Verified Offline</h1>
-        <span class="brand-sub">V1 r4 • Simpan Galeri &amp; Share WA</span>
+        <span class="brand-sub">V1 r5 • Simpan Galeri &amp; Share WA</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -76,56 +76,69 @@
       <button type="button" class="mode-tab" data-tab="history" role="tab" aria-selected="false">Riwayat (<span id="tabHistoryCount">0</span>)</button>
     </nav>
 
-    <!-- Pilihan Cepat Preset Watermark (selaras V68) -->
-    <div class="wm-quick-switch" id="quickPresetBar">
-      <span class="wm-quick-label">Preset:</span>
-      <button type="button" class="wm-chip" data-wm-quick="armor_clean">Armor Polos</button>
-      <button type="button" class="wm-chip" data-wm-quick="armor">Armor InKes</button>
-      <button type="button" class="wm-chip" data-wm-quick="classic">Lama Soft</button>
-    </div>
-
-    <!-- Input Area & Keterangan (dipakai foto & video) -->
+    <!-- Input Personil, Area & Keterangan (dipakai foto & video) -->
     <section class="fields-grid" id="inputMetaSection">
-      <div class="field">
-        <label for="inputArea">Area / Lokasi</label>
-        <input type="text" id="inputArea" placeholder="Contoh: Lobi Gedung A / Koridor Lt. 2" autocomplete="off" />
+      <div class="field field-span-full">
+        <label for="inputPersonName">Nama Personil / Petugas</label>
+        <input type="text" id="inputPersonName" maxlength="48" placeholder="Contoh: Khusnul Adim (Kosongkan = ikut nama akun)" autocomplete="off" />
       </div>
+
       <div class="field">
-        <label for="inputNote">Keterangan Singkat (Opsional)</label>
-        <input type="text" id="inputNote" placeholder="Contoh: Pengecekan rutin / Dokumentasi event" autocomplete="off" />
+        <label for="selectArea">Area / Lokasi</label>
+        <select id="selectArea">
+          <option value="Basement 1">Basement 1</option>
+          <option value="Lt. 1">Lt. 1</option>
+          <option value="Lt. 2">Lt. 2</option>
+          <option value="Lt. 3">Lt. 3</option>
+          <option value="Lt. 4">Lt. 4</option>
+          <option value="Lt. 5">Lt. 5</option>
+          <option value="Lt. 6">Lt. 6</option>
+          <option value="Lt. 7">Lt. 7</option>
+          <option value="Lt. 8">Lt. 8</option>
+          <option value="Rooftop">Rooftop</option>
+          <option value="All Area">All Area</option>
+          <option value="__custom__">Lainnya (ketik manual)…</option>
+        </select>
+        <input type="text" id="inputAreaCustom" maxlength="60" placeholder="Ketik area lainnya…" autocomplete="off" hidden />
+      </div>
+
+      <div class="field">
+        <label for="selectNote">Keterangan (Opsional)</label>
+        <select id="selectNote">
+          <option value="">(Tanpa keterangan)</option>
+          <option value="Cek Rutin">Cek Rutin</option>
+          <option value="__custom__">Lainnya (ketik manual)…</option>
+        </select>
+        <input type="text" id="inputNoteCustom" maxlength="60" placeholder="Ketik keterangan lainnya…" autocomplete="off" hidden />
       </div>
     </section>
 
     <!-- VIEW: FOTO -->
     <section id="viewPhoto" aria-label="Mode Kamera Foto">
       <input type="file" id="nativeCameraInput" accept="image/*" capture="environment" hidden />
-      <input type="file" id="galleryPickerInput" accept="image/*" hidden />
 
       <div class="stage-card">
         <div class="stage-placeholder" id="photoPlaceholder">
           <strong>Kamera Foto Offline Siap</strong>
-          Foto langsung memakai kamera bawaan HP (tanpa crop/zoom browser), distempel watermark Saturn Verified, lalu otomatis disimpan ke folder Downloads / Galeri.
+          Foto langsung memakai kamera bawaan HP (tanpa crop/zoom browser), distempel watermark Saturn Verified, lalu otomatis disimpan ke folder Downloads / Galeri &amp; Foto Terbaru.
         </div>
         <canvas id="photoPreviewCanvas" hidden></canvas>
       </div>
 
       <div class="action-row" style="margin-top: 14px;">
         <button type="button" class="btn-primary" id="btnTakePhoto">Ambil Foto</button>
-        <button type="button" class="btn-bare is-cyan" id="btnPickGallery">Pilih dari Galeri</button>
+        <button type="button" class="btn-primary is-wa" id="btnSharePhotoWa" hidden>Share WA</button>
       </div>
 
-      <div class="result-meta" id="photoResultMeta" hidden>
-        <div class="code-banner">
-          <span id="photoVerifyCodeText">WDH-</span>
-          <button type="button" class="btn-bare" id="btnCopyPhotoCode">Salin Kode</button>
+      <!-- Strip Foto Terbaru Diambil (disimpan di IndexedDB lokal agar bisa diklik untuk zoom / hapus) -->
+      <section class="recent-section" id="recentPhotosSection" aria-label="Foto Terbaru Diambil">
+        <div class="recent-head">
+          <span class="recent-title">Foto Terbaru Diambil</span>
+          <span class="recent-count" id="recentPhotosCount">0</span>
         </div>
-        <p class="hint-line" id="photoStatusLine">Otomatis tersimpan ke folder Downloads HP.</p>
-        <div class="action-row">
-          <button type="button" class="btn-primary is-wa" id="btnSharePhotoWa">Share WA</button>
-          <button type="button" class="btn-bare is-gold" id="btnSavePhotoAgain">↓ Simpan Ulang</button>
-          <button type="button" class="btn-bare" id="btnClearPhoto">Foto Baru</button>
-        </div>
-      </div>
+        <div class="recent-grid" id="recentPhotosGrid"></div>
+        <p class="hint-line" id="recentPhotosEmpty">Belum ada foto terbaru di perangkat ini.</p>
+      </section>
     </section>
 
     <!-- VIEW: VIDEO -->
@@ -175,20 +188,37 @@
     </section>
   </main>
 
+  <!-- Modal Lightbox Foto Terbaru (Perbesar / Share WA / Hapus) -->
+  <div class="lightbox-backdrop" id="photoLightboxModal" hidden role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+    <div class="lightbox-header">
+      <div class="lightbox-heading">
+        <strong id="lightboxTitle">Pratinjau Foto</strong>
+        <span id="lightboxMeta"></span>
+      </div>
+      <button type="button" class="btn-bare is-gold" id="btnCloseLightbox" aria-label="Tutup pratinjau">✕ Tutup</button>
+    </div>
+    <div class="lightbox-stage" id="lightboxStage">
+      <img id="lightboxImg" alt="Pratinjau foto watermark" />
+    </div>
+    <div class="lightbox-toolbar">
+      <div class="lightbox-zoom-group">
+        <button type="button" class="btn-bare is-cyan" id="btnZoomOut" aria-label="Perkecil">− Perkecil</button>
+        <span class="lightbox-zoom-val" id="lightboxZoomLabel">100%</span>
+        <button type="button" class="btn-bare is-cyan" id="btnZoomIn" aria-label="Perbesar">+ Perbesar</button>
+      </div>
+      <div class="lightbox-action-group">
+        <button type="button" class="btn-primary is-wa btn-compact" id="btnLightboxShareWa">Share WA</button>
+        <button type="button" class="btn-bare is-danger" id="btnLightboxDelete">Hapus Foto</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Pengaturan Watermark (dengan snapshot sehingga Batal benar-benar membatalkan) -->
   <div class="modal-backdrop" id="settingsModal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-sheet">
       <div class="modal-title">
         <h2 id="settingsTitle">Pengaturan Watermark &amp; Lokasi</h2>
         <button type="button" class="btn-bare" id="btnCloseSettingsX">✕</button>
-      </div>
-
-      <div class="field">
-        <label for="inputCustomPerson">Nama Petugas (Custom)</label>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <input type="text" id="inputCustomPerson" maxlength="48" placeholder="Contoh: Khusnul Adim (Kosongkan = ikut akun)" />
-          <button type="button" class="btn-bare is-gold" id="btnResetCustomPerson">Reset</button>
-        </div>
       </div>
 
       <div class="field">
@@ -206,7 +236,6 @@
         </div>
         <input type="range" id="panelAlphaRange" min="0" max="100" step="1" />
       </div>
-
 
       <div class="slider-row">
         <div class="slider-row-head">
@@ -229,7 +258,6 @@
           <button type="button" class="btn-bare is-danger" id="btnResetTopLogo">Reset</button>
         </div>
       </div>
-
 
       <div class="toggle-line">
         <label for="toggleShowAddress">Tampilkan Baris Alamat</label>
@@ -265,10 +293,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261226-1-r4"></script>
-  <script src="./offline-db.js?v=20261226-1-r4"></script>
-  <script src="./watermark.js?v=20261226-1-r4"></script>
-  <script src="./sync.js?v=20261226-1-r4"></script>
-  <script src="./app.js?v=20261226-1-r4"></script>
+  <script src="./firebase-config.js?v=20261226-1-r5"></script>
+  <script src="./offline-db.js?v=20261226-1-r5"></script>
+  <script src="./watermark.js?v=20261226-1-r5"></script>
+  <script src="./sync.js?v=20261226-1-r5"></script>
+  <script src="./app.js?v=20261226-1-r5"></script>
 </body>
 </html>

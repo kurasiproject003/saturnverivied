@@ -223,7 +223,7 @@
             archivedAt: null,
             syncedAtMs: Date.now(),
             syncedAt: fv.serverTimestamp(),
-            appVersion: "V1-r4"
+            appVersion: "V1-r5"
           };
 
           await ctx.db

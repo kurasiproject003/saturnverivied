@@ -2,7 +2,7 @@
 
 Aplikasi web PWA mandiri untuk mengambil foto dan merekam video ber-watermark **Saturn Verified** secara **100% offline**, menyimpan langsung ke folder *Downloads* / Galeri HP, membagikan cepat ke **WhatsApp**, serta mencatat otomatis **kode asli `WDH-...`** ke Firebase Firestore (`monitoring-db057` / koleksi `photo_verifications`) begitu perangkat kembali terkoneksi jaringan.
 
-* **Versi aktif:** `V1 r4` (`20261226-1-r4`)
+* **Versi aktif:** `V1 r5` (`20261226-1-r5`)
 * **Cache Service Worker:** `watermark-saturnverfied-v1-20261226-r4`
 * **Penyimpanan Google Drive:** **Tidak digunakan** (tanpa Google Apps Script / tanpa unggah Drive).
 * **Database Antrean Offline:** `IndexedDB` (`wdh_saturn_offline_db_v1`) — terpisah dari repo utama `monitoring-cs-inkes`.
@@ -12,7 +12,7 @@ Aplikasi web PWA mandiri untuk mengambil foto dan merekam video ber-watermark **
 ## Cara Deploy ke Repo Baru GitHub Pages
 
 1. Repositori saat ini berjalan di GitHub Pages akun `kurasiproject003` (mis. `kurasiproject003/saturnverivied` — semua path menggunakan `./` relatif sehingga tetap berjalan normal tanpa perlu ganti nama repo) agar berada pada *origin* yang sama (`https://kurasiproject003.github.io/`) pada akun GitHub yang sama dengan `monitoring-cs-inkes` (`kurasiproject003`) agar keduanya berjalan pada *origin* yang sama (`https://kurasiproject003.github.io/`). Keuntungan *same-origin*: sesi login Firebase dan pengaturan watermark `localStorage` (`wdh_wm_*`) langsung berbagi otomatis.
-2. Unggah seluruh berkas di root `V1-r4.zip` (kecuali folder `docs-integrasi/`) ke root repositori, timpa file lama bila ada, dan pertahankan ketiga file font `.woff2` yang sudah ada di repo. Pastikan tidak ada file duplikat berakhiran `(1)`, `_baru`, `-copy`, `_2`, atau awalan tanda kurung.
+2. Unggah seluruh berkas di root `V1-r5.zip` (kecuali folder `docs-integrasi/`) ke root repositori, timpa file lama bila ada, dan pertahankan ketiga file font `.woff2` yang sudah ada di repo. Pastikan tidak ada file duplikat berakhiran `(1)`, `_baru`, `-copy`, `_2`, atau awalan tanda kurung.
 3. Aktifkan **GitHub Pages** dari branch `main` folder `/ (root)`.
 
 ---
@@ -24,10 +24,10 @@ Paket ini sudah **langsung jalan** secara mandiri (lengkap dengan ikon PWA dan f
 | File | Status di Paket Ini | Keterangan |
 | :--- | :--- | :--- |
 | **`firebase-config.js`** | *Sudah terisi* | Sudah berisi konfigurasi lengkap proyek `monitoring-db057` (termasuk `apiKey`). Tidak perlu ditimpa kecuali kunci proyek diganti. |
-| `NotoSansExtraCondensed-Medium.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r4.zip`. |
-| `NotoSansExtraCondensed-SemiBold.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r4.zip`. |
-| `NotoSansExtraCondensed-Bold.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r4.zip`. |
-| `logo-saturnus.webp` | *Sudah termasuk di `V1-r4.zip`* | Badge kanan atas `Saturn verified` (512×512 RGBA WebP transparan sudut luar). |
+| `NotoSansExtraCondensed-Medium.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r5.zip`. |
+| `NotoSansExtraCondensed-SemiBold.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r5.zip`. |
+| `NotoSansExtraCondensed-Bold.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r5.zip`. |
+| `logo-saturnus.webp` | *Sudah termasuk di `V1-r5.zip`* | Badge kanan atas `Saturn verified` (512×512 RGBA WebP transparan sudut luar). |
 | `ironman-head.webp` | *Opsional* | Overlay kepala armor untuk preset `armor`. |
 | `logo-INKES.webp` / `logo-INKES.png` | *Opsional* | Strip logo kiri atas. Rapikan nama file menjadi persis `logo-INKES.webp` atau `logo-INKES.png`. |
 | `logo-CS-INHOUSE.webp` | *Opsional* | Strip logo kiri atas. |

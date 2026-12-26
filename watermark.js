@@ -1,6 +1,9 @@
 /**
  * watermark.js — Triple Template Renderer (Identik untuk FOTO & VIDEO)
- * Versi: v20261226-68-r4 (V68 — Saturn Verified, r4)
+ * Versi: v20261226-68-r5 (V68 — Saturn Verified, r5)
+ * Pembaruan V68 r5 (v20261226-68-r5):
+ *  - Meneruskan meta.areaText pada resolvedMeta agar gabungan "Area | Keterangan" tampil
+ *    di baris Area tanpa mengubah kunci localStorage wdh_wm_custom_area_v1.
  * Pembaruan V68 r4 (v20261226-68-r4):
  *  - Menambahkan fitur Logo Kustom di atas judul laporan kiri bawah (`getCustomTopLogo`,
  *    `setCustomTopLogo`, `getTopLogoAlpha`, `setTopLogoAlpha`, `drawCustomTopLogo`),
@@ -2497,6 +2500,7 @@
     var resolvedMeta = {
       waktuText: meta.waktuText || formatWaktuWib(new Date(), false),
       personilText: meta.personilText || "Personil • AREA",
+      areaText: (meta.areaText != null && String(meta.areaText).trim()) ? String(meta.areaText).trim() : "",
       alamatText: getCustomAddress() || meta.alamatText || DEFAULT_ADDRESS,
       kodeAsli: meta.kodeAsli || "WDH-00000000-XXXXXX",
       headerTitle: meta.headerTitle || getHeaderTitle(),
