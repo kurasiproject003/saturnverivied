@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#062328" />
+  <meta name="description" content="Kamera watermark Saturn Verified mode offline — simpan galeri, Share WA, dan catat otomatis kode asli WDH ke server saat online." />
+  <title>Saturn Verified Offline — Kamera Watermark</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+
+  <!-- Font lokal offline (opsional, disalin dari repo monitoring-cs-inkes) -->
+  <style>
+    @font-face {
+      font-family: "Noto Sans ExtraCondensed";
+      src: url("./NotoSansExtraCondensed-Medium.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Noto Sans ExtraCondensed";
+      src: url("./NotoSansExtraCondensed-SemiBold.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Noto Sans ExtraCondensed";
+      src: url("./NotoSansExtraCondensed-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+  </style>
+  <link rel="stylesheet" href="./style.css?v=20261226-1-r2" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-icon" src="./icon-192.png" alt="Saturn Verified" />
+      <div>
+        <h1 class="brand-title">Saturn Verified Offline</h1>
+        <span class="brand-sub">V1 r2 • Simpan Galeri &amp; Share WA</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a class="btn-bare is-cyan" id="btnBackMain" href="../monitoring-cs-inkes/" hidden>← Kembali</a>
+      <button type="button" class="btn-bare is-gold" id="btnOpenSettings" aria-label="Pengaturan Watermark">⚙ Atur</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Status jaringan, akun, & antrean kode asli -->
+    <section class="status-strip" aria-label="Status Koneksi dan Sinkronisasi">
+      <div class="status-pills">
+        <span class="dot-label"><span class="dot" id="netDot"></span><span id="netLabel">Memeriksa…</span></span>
+        <span class="dot-label" id="pendingLabel">Antrean: 0</span>
+        <span class="dot-label" id="authLabel">Akun: —</span>
+      </div>
+      <div class="status-pills">
+        <button type="button" class="btn-bare is-cyan" id="btnSyncNow">↻ Sinkronkan</button>
+        <button type="button" class="btn-bare is-gold" id="btnLoginGoogle" hidden>Masuk Google</button>
+      </div>
+    </section>
+
+    <div class="notice" id="configNotice" hidden>
+      Sinkronisasi server belum aktif karena <code>firebase-config.js</code> belum berisi <code>apiKey</code> proyek <strong>monitoring-db057</strong>. Kamera offline, watermark, simpan galeri, dan Share WA tetap berjalan penuh — salin <code>firebase-config.js</code> dari repo <code>monitoring-cs-inkes</code> agar kode asli otomatis tercatat.
+    </div>
+
+    <!-- Navigasi Mode -->
+    <nav class="mode-tabs" role="tablist">
+      <button type="button" class="mode-tab is-active" data-tab="photo" role="tab" aria-selected="true">Foto</button>
+      <button type="button" class="mode-tab" data-tab="video" role="tab" aria-selected="false">Rekam Video</button>
+      <button type="button" class="mode-tab" data-tab="history" role="tab" aria-selected="false">Riwayat (<span id="tabHistoryCount">0</span>)</button>
+    </nav>
+
+    <!-- Pilihan Cepat Preset Watermark (selaras V68) -->
+    <div class="wm-quick-switch" id="quickPresetBar">
+      <span class="wm-quick-label">Preset:</span>
+      <button type="button" class="wm-chip" data-wm-quick="armor_clean">Armor Polos</button>
+      <button type="button" class="wm-chip" data-wm-quick="armor">Armor InKes</button>
+      <button type="button" class="wm-chip" data-wm-quick="classic">Lama Soft</button>
+    </div>
+
+    <!-- Input Area & Keterangan (dipakai foto & video) -->
+    <section class="fields-grid" id="inputMetaSection">
+      <div class="field">
+        <label for="inputArea">Area / Lokasi</label>
+        <input type="text" id="inputArea" placeholder="Contoh: Lobi Gedung A / Koridor Lt. 2" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="inputNote">Keterangan Singkat (Opsional)</label>
+        <input type="text" id="inputNote" placeholder="Contoh: Pengecekan rutin / Dokumentasi event" autocomplete="off" />
+      </div>
+    </section>
+
+    <!-- VIEW: FOTO -->
+    <section id="viewPhoto" aria-label="Mode Kamera Foto">
+      <input type="file" id="nativeCameraInput" accept="image/*" capture="environment" hidden />
+      <input type="file" id="galleryPickerInput" accept="image/*" hidden />
+
+      <div class="stage-card">
+        <div class="stage-placeholder" id="photoPlaceholder">
+          <strong>Kamera Foto Offline Siap</strong>
+          Foto langsung memakai kamera bawaan HP (tanpa crop/zoom browser), distempel watermark Saturn Verified, lalu otomatis disimpan ke folder Downloads / Galeri.
+        </div>
+        <canvas id="photoPreviewCanvas" hidden></canvas>
+      </div>
+
+      <div class="action-row" style="margin-top: 14px;">
+        <button type="button" class="btn-primary" id="btnTakePhoto">Ambil Foto</button>
+        <button type="button" class="btn-bare is-cyan" id="btnPickGallery">Pilih dari Galeri</button>
+      </div>
+
+      <div class="result-meta" id="photoResultMeta" hidden>
+        <div class="code-banner">
+          <span id="photoVerifyCodeText">WDH-</span>
+          <button type="button" class="btn-bare" id="btnCopyPhotoCode">Salin Kode</button>
+        </div>
+        <p class="hint-line" id="photoStatusLine">Otomatis tersimpan ke folder Downloads HP.</p>
+        <div class="action-row">
+          <button type="button" class="btn-primary is-wa" id="btnSharePhotoWa">Share WA</button>
+          <button type="button" class="btn-bare is-gold" id="btnSavePhotoAgain">↓ Simpan Ulang</button>
+          <button type="button" class="btn-bare" id="btnClearPhoto">Foto Baru</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: VIDEO -->
+    <section id="viewVideo" hidden aria-label="Mode Rekam Video">
+      <div class="stage-card">
+        <span class="rec-badge" id="recBadge" hidden>● REC <span id="recTimer">00:00</span></span>
+        <div class="stage-placeholder" id="videoPlaceholder">
+          <strong>Kamera Video Live Watermark</strong>
+          Tekan <em>Aktifkan Kamera</em> untuk menyalakan pratinjau langsung dengan overlay watermark Saturn Verified tersinkronisasi penuh.
+        </div>
+        <canvas id="videoLiveCanvas" hidden></canvas>
+        <video id="videoPlayback" controls playsinline hidden></video>
+      </div>
+
+      <div class="action-row" style="margin-top: 14px;">
+        <button type="button" class="btn-primary" id="btnStartCam">Aktifkan Kamera</button>
+        <button type="button" class="btn-primary is-record" id="btnRecordToggle" hidden>● Mulai Rekam</button>
+        <button type="button" class="btn-bare is-cyan" id="btnSwitchFacing" hidden>↻ Balik Kamera</button>
+        <button type="button" class="btn-bare" id="btnStopCam" hidden>Tutup Kamera</button>
+      </div>
+
+      <div class="result-meta" id="videoResultMeta" hidden>
+        <div class="code-banner">
+          <span id="videoVerifyCodeText">WDH-</span>
+          <button type="button" class="btn-bare" id="btnCopyVideoCode">Salin Kode</button>
+        </div>
+        <p class="hint-line" id="videoStatusLine">Video otomatis tersimpan ke folder Downloads HP.</p>
+        <div class="action-row">
+          <button type="button" class="btn-primary is-wa" id="btnShareVideoWa">Share WA</button>
+          <button type="button" class="btn-bare is-gold" id="btnSaveVideoAgain">↓ Simpan Ulang</button>
+          <button type="button" class="btn-bare" id="btnResetVideo">Rekam Ulang</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: RIWAYAT -->
+    <section id="viewHistory" hidden aria-label="Riwayat Kode Verifikasi Lokal">
+      <div class="history-header">
+        <span class="hint-line">Catatan metadata kode asli tersimpan aman di perangkat (IndexedDB).</span>
+        <div class="status-pills">
+          <button type="button" class="btn-bare is-cyan" id="btnHistorySync">↻ Sinkronkan Tertunda</button>
+          <button type="button" class="btn-bare is-danger" id="btnClearSynced">Hapus yg Tersinkron</button>
+        </div>
+      </div>
+      <div class="history-list" id="historyList"></div>
+      <p class="hint-line" id="historyEmpty" hidden>Belum ada catatan kode asli di perangkat ini.</p>
+    </section>
+  </main>
+
+  <!-- Modal Pengaturan Watermark (dengan snapshot sehingga Batal benar-benar membatalkan) -->
+  <div class="modal-backdrop" id="settingsModal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-sheet">
+      <div class="modal-title">
+        <h2 id="settingsTitle">Pengaturan Watermark &amp; Lokasi</h2>
+        <button type="button" class="btn-bare" id="btnCloseSettingsX">✕</button>
+      </div>
+
+      <div class="field">
+        <label for="wmHeaderTitleInput">Judul Header Kartu (mis. LAPORAN HARIAN / EVENT)</label>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="text" id="wmHeaderTitleInput" maxlength="42" placeholder="LAPORAN HARIAN" />
+          <button type="button" class="btn-bare is-gold" id="btnResetHeaderTitle">Reset</button>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-row-head">
+          <span>Transparansi Latar Kartu</span>
+          <strong id="panelAlphaVal">78%</strong>
+        </div>
+        <input type="range" id="panelAlphaRange" min="0" max="100" step="1" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-row-head">
+          <span>Transparansi Kepala Armor</span>
+          <strong id="helmetAlphaVal">28%</strong>
+        </div>
+        <input type="range" id="helmetAlphaRange" min="0" max="100" step="1" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-row-head">
+          <span>Skala Ukuran Kartu</span>
+          <strong id="cardScaleVal">100%</strong>
+        </div>
+        <input type="range" id="cardScaleRange" min="70" max="130" step="1" />
+      </div>
+
+      <div class="field">
+        <label>Logo Kustom di Atas Judul Laporan</label>
+        <div class="logo-preview-wrap">
+          <img id="wmTopLogoPreview" class="logo-preview-img" alt="Pratinjau logo atas judul" hidden />
+          <input type="file" id="wmTopLogoFileInput" accept="image/png,image/webp,image/jpeg" hidden />
+          <button type="button" class="btn-bare is-cyan" id="btnPickTopLogo">Unggah PNG/WebP/JPG</button>
+          <button type="button" class="btn-bare is-danger" id="btnResetTopLogo">Reset</button>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-row-head">
+          <span>Transparansi Logo Kustom</span>
+          <strong id="topLogoAlphaVal">100%</strong>
+        </div>
+        <input type="range" id="topLogoAlphaRange" min="0" max="100" step="1" />
+      </div>
+
+      <div class="toggle-line">
+        <label for="toggleShowAddress">Tampilkan Baris Alamat</label>
+        <input type="checkbox" id="toggleShowAddress" />
+      </div>
+      <div class="field">
+        <input type="text" id="inputCustomAddress" placeholder="Alamat kustom (opsional)" />
+      </div>
+
+      <div class="toggle-line">
+        <label for="toggleShowCoords">Tampilkan Baris Koordinat GPS</label>
+        <input type="checkbox" id="toggleShowCoords" />
+      </div>
+      <div class="field">
+        <input type="text" id="inputCustomCoords" placeholder="Koordinat DMS atau tempel tautan Google Maps" />
+      </div>
+      <div class="status-pills">
+        <button type="button" class="btn-bare is-cyan" id="btnRefreshGps">⌖ Ambil GPS</button>
+        <button type="button" class="btn-bare is-gold" id="btnParseGmaps">Parse Link GMaps</button>
+      </div>
+
+      <div class="status-pills" style="justify-content: space-between; border-top: 1px solid var(--line-subtle); padding-top: 10px;">
+        <button type="button" class="btn-bare is-danger" id="btnResetSwCache">Reset Cache &amp; Muat Ulang</button>
+        <button type="button" class="btn-bare" id="btnSignOut" hidden>Keluar Akun</button>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-bare" id="btnCancelSettings">Batal</button>
+        <button type="button" class="btn-primary" id="btnSaveSettings">Terapkan</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
+
+  <script src="./firebase-config.js?v=20261226-1-r2"></script>
+  <script src="./offline-db.js?v=20261226-1-r2"></script>
+  <script src="./watermark.js?v=20261226-1-r2"></script>
+  <script src="./sync.js?v=20261226-1-r2"></script>
+  <script src="./app.js?v=20261226-1-r2"></script>
+</body>
+</html>
