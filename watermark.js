@@ -1451,7 +1451,9 @@
     var personilParts = rawPersonil.split("•");
     var cleanPersonil = personilParts[0].trim();
     var fallbackArea = personilParts.length > 1 ? personilParts.slice(1).join("•").trim() : "";
-    var areaText = (meta.areaText || readStorage("wdh_wm_custom_area_v1", "") || fallbackArea || "").trim();
+    var areaText = (meta.areaText !== undefined && meta.areaText !== null)
+      ? String(meta.areaText).trim()
+      : (readStorage("wdh_wm_custom_area_v1", "") || fallbackArea || "").trim();
     meta.personilText = cleanPersonil || rawPersonil;
 
     ctx.font = bodyFont;
@@ -2500,7 +2502,7 @@
     var resolvedMeta = {
       waktuText: meta.waktuText || formatWaktuWib(new Date(), false),
       personilText: meta.personilText || "Personil • AREA",
-      areaText: (meta.areaText != null && String(meta.areaText).trim()) ? String(meta.areaText).trim() : "",
+      areaText: (meta.areaText !== undefined && meta.areaText !== null) ? String(meta.areaText).trim() : null,
       alamatText: getCustomAddress() || meta.alamatText || DEFAULT_ADDRESS,
       kodeAsli: meta.kodeAsli || "WDH-00000000-XXXXXX",
       headerTitle: meta.headerTitle || getHeaderTitle(),

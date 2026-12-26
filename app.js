@@ -138,16 +138,18 @@
         const now = opts.now instanceof Date ? opts.now : (opts.date instanceof Date ? opts.date : new Date());
         const isVideo = Boolean(opts.includeSeconds || opts.isVideo);
         const parts = core.getJakartaParts(now);
-        const areaStr = String(opts.area || localStorage.getItem(WM_KEYS.customArea) || "All Area").trim();
+        const areaStr = (opts.area !== undefined ? String(opts.area || "") : String(localStorage.getItem(WM_KEYS.customArea) || "")).trim();
         const noteStr = String(opts.note || "").trim();
-        const areaDisplay = opts.areaText ? String(opts.areaText).trim() : (noteStr ? `${areaStr} | ${noteStr}` : areaStr);
+        const areaDisplay = (opts.areaText !== undefined && opts.areaText !== null)
+          ? String(opts.areaText).trim()
+          : (noteStr ? (areaStr ? `${areaStr} | ${noteStr}` : noteStr) : areaStr);
         const savedPerson = (localStorage.getItem("wdh_wm_custom_person_v1") || "").trim();
         const personStr = String(opts.personName || savedPerson || opts.userName || "Petugas").trim();
         const codeStr = String(opts.verifyCode || opts.code || opts.kodeAsli || "WDH-00000000-XXXXXX").trim();
         const meta = {
           template: opts.template || core.getTemplate(),
           waktuText: opts.waktuText || (isVideo ? parts.waktuVideo : parts.waktuPhoto),
-          personilText: personStr + " • " + areaStr,
+          personilText: areaStr ? (personStr + " • " + areaStr) : personStr,
           areaText: areaDisplay,
           alamatText: opts.address || core.getCustomAddress() || core.DEFAULT_ADDRESS,
           kodeAsli: codeStr,
@@ -193,6 +195,12 @@
     // Foto Terbaru Diambil
     recentPhotosSection: $("recentPhotosSection"),
     recentPhotosCount: $("recentPhotosCount"),
+    recentSelectBar: $("recentSelectBar"),
+    recentSelectCount: $("recentSelectCount"),
+    btnRecentSelectAll: $("btnRecentSelectAll"),
+    btnRecentShareWa: $("btnRecentShareWa"),
+    btnRecentCancelSelect: $("btnRecentCancelSelect"),
+    recentPhotosHint: $("recentPhotosHint"),
     recentPhotosGrid: $("recentPhotosGrid"),
     recentPhotosEmpty: $("recentPhotosEmpty"),
     // Lightbox Foto Terbaru
@@ -276,12 +284,22 @@
   const NOTE_STORAGE_KEY = "wdh_saturn_last_note_v1";
   const PERSON_STORAGE_KEY = "wdh_wm_custom_person_v1";
   const AREA_PRESETS = [
-    "Basement 1", "Lt. 1", "Lt. 2", "Lt. 3", "Lt. 4",
+    "Basement 1", "Basement 2", "Lt. 1", "Lt. 2", "Lt. 3", "Lt. 4",
     "Lt. 5", "Lt. 6", "Lt. 7", "Lt. 8", "Rooftop", "All Area"
   ];
   const NOTE_PRESETS = ["Cek Rutin"];
   const ZOOM_LEVELS = [1, 1.75, 2.5, 3.2];
+  const HOLD_DELAY_MS = 450;
+  const HOLD_MOVE_TOLERANCE_PX = 10;
   let recentObjectUrls = [];
+  let recentItemsCache = [];
+  let isRecentSelectMode = false;
+  const selectedRecentCodes = new Set();
+  let holdTimer = null;
+  let holdTriggered = false;
+  let holdStartX = 0;
+  let holdStartY = 0;
+  let activeHoldPointerId = null;
   let activeLightboxItem = null;
   let activeLightboxUrl = "";
   let activeZoom = 1;
@@ -341,38 +359,66 @@
     const lines = [
       `*${rec.headerTitle || "LAPORAN HARIAN"}* — Saturn Verified`,
       `Kode Asli: *${rec.code}*`,
-      `Waktu: ${rec.capturedWib}`,
-      `Area: ${rec.note ? `${rec.area || "All Area"} | ${rec.note}` : (rec.area || "All Area")}`
+      `Waktu: ${rec.capturedWib}`
     ];
+    const areaLine = formatAreaDisplay(rec.area || "", rec.note || "");
+    if (areaLine) lines.push(`Area: ${areaLine}`);
     if (rec.address) lines.push(`Alamat: ${rec.address}`);
     if (rec.coords) lines.push(`GPS: ${rec.coords}`);
     lines.push(rec.syncStatus === "synced" ? "Status Kode: Tercatat di Server" : "Status Kode: Antrean Sinkron Offline");
     return lines.join("\n");
   }
 
-  async function shareToWhatsApp(blob, fileName, mimeType, rec) {
-    const caption = buildShareCaption(rec);
+  async function shareMediaToWhatsApp(entries) {
+    const valid = (Array.isArray(entries) ? entries : []).filter((e) => e && e.blob);
+    if (!valid.length) return;
+
     try {
-      if (blob && typeof File !== "undefined" && navigator.canShare) {
-        const fileObj = new File([blob], fileName, { type: mimeType || blob.type });
-        if (navigator.canShare({ files: [fileObj] })) {
-          await navigator.share({
-            files: [fileObj],
-            text: caption,
-            title: `Saturn Verified ${rec.code}`
-          });
+      if (typeof File !== "undefined" && navigator.canShare && navigator.share) {
+        const files = valid.map((e) => new File(
+          [e.blob],
+          e.fileName || "saturn-verified.jpg",
+          { type: e.mimeType || e.blob.type || "image/jpeg" }
+        ));
+        if (navigator.canShare({ files })) {
+          // Kirim murni file tanpa caption / teks otomatis
+          await navigator.share({ files });
           return;
         }
       }
     } catch (err) {
       if (err && err.name === "AbortError") return;
     }
-    // Fallback bila browser tidak mendukung Web Share file
+
+    // Fallback tanpa caption otomatis & tanpa membuka wa.me/?text=...
+    valid.forEach((e, idx) => {
+      const fn = e.fileName || "saturn-verified.jpg";
+      if (idx === 0) triggerDownload(e.blob, fn);
+      else setTimeout(() => triggerDownload(e.blob, fn), idx * 260);
+    });
+    toast(
+      valid.length > 1
+        ? `Browser belum mendukung kirim ${valid.length} file sekaligus. File diunduh — lampirkan manual di WhatsApp.`
+        : "Browser belum mendukung Share WA langsung. File diunduh — lampirkan manual di WhatsApp.",
+      4200
+    );
+  }
+
+  async function shareTextToWhatsApp(rec) {
+    const caption = buildShareCaption(rec);
     await copyText(caption);
-    if (blob) triggerDownload(blob, fileName);
-    toast("Caption disalin & file diunduh. Lampirkan file dari folder Downloads di WhatsApp.", 4200);
+    toast("Teks log disalin & membuka WhatsApp.", 3200);
     const waUrl = `https://wa.me/?text=${encodeURIComponent(caption)}`;
     window.open(waUrl, "_blank", "noopener");
+  }
+
+  async function shareToWhatsApp(blob, fileName, mimeType, rec) {
+    if (blob) {
+      return shareMediaToWhatsApp([{ blob, fileName, mimeType }]);
+    }
+    if (rec) {
+      return shareTextToWhatsApp(rec);
+    }
   }
 
   // ---------------- Helper Dropdown Personil / Area / Keterangan ----------------
@@ -382,15 +428,15 @@
 
   function getAreaValue() {
     if (el.selectArea.value === "__custom__") {
-      return (el.inputAreaCustom.value || "").trim() || "All Area";
+      return (el.inputAreaCustom.value || "").trim();
     }
-    return (el.selectArea.value || "Basement 1").trim();
+    return (el.selectArea.value || "").trim();
   }
 
   function setAreaValue(rawVal) {
     const v = String(rawVal || "").trim();
     if (!v) {
-      el.selectArea.value = "Basement 1";
+      el.selectArea.value = "";
       el.inputAreaCustom.hidden = true;
       el.inputAreaCustom.value = "";
       return;
@@ -433,9 +479,10 @@
   }
 
   function formatAreaDisplay(area, note) {
-    const a = String(area || "All Area").trim();
+    const a = String(area || "").trim();
     const n = String(note || "").trim();
-    return n ? `${a} | ${n}` : a;
+    if (a && n) return `${a} | ${n}`;
+    return a || n || "";
   }
 
   // ---------------- Inisialisasi URL Params ----------------
@@ -445,13 +492,13 @@
     el.inputPersonName.value = savedPerson;
 
     const areaParam = params.get("area");
-    if (areaParam) {
+    if (areaParam !== null) {
       setAreaValue(areaParam);
       try {
         localStorage.setItem(window.WDHWatermark.KEYS.customArea, areaParam.trim());
       } catch (_) {}
     } else {
-      setAreaValue(window.WDHWatermark.getSettings().area || "Basement 1");
+      setAreaValue(window.WDHWatermark.getSettings().area || "");
     }
 
     const noteParam = params.get("note");
@@ -581,22 +628,32 @@
     el.photoPlaceholder.hidden = true;
     canvas.hidden = false;
 
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    if (!blob) {
+      // Fallback offline jika canvas.toBlob mengembalikan null di beberapa perangkat Android
+      try {
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+        const parts = dataUrl.split(",");
+        const binStr = atob(parts[1] || "");
+        const len = binStr.length;
+        const arr = new Uint8Array(len);
+        for (let i = 0; i < len; i++) arr[i] = binStr.charCodeAt(i);
+        blob = new Blob([arr], { type: "image/jpeg" });
+      } catch (_) {}
+    }
     if (!blob) {
       toast("Gagal membuat file gambar JPEG.");
       return;
     }
 
-    const fileName = `${code}_${safeSlug(areaVal)}.jpg`;
-    const sha256 = await window.WDHSync.computeSha256(blob);
-
-    const rec = await window.WDHOfflineDB.saveRecord({
+    const fileName = areaVal ? `${code}_${safeSlug(areaVal)}.jpg` : `${code}.jpg`;
+    const localRecordFallback = {
       code,
       mediaType: "photo",
       mimeType: "image/jpeg",
       fileName,
       fileSize: blob.size,
-      sha256,
+      sha256: "",
       area: areaVal,
       note: noteVal,
       personName: activePersonName,
@@ -608,7 +665,26 @@
       capturedWib: wib.fullWib,
       wasOffline: !navigator.onLine,
       syncStatus: "pending_sync"
-    });
+    };
+
+    // Set state & tampilkan tombol Share WA + auto-download lebih dulu
+    // agar tidak pernah terblokir jika IndexedDB bermasalah di perangkat tertentu
+    lastPhoto = { blob, fileName, code, record: localRecordFallback };
+    el.btnSharePhotoWa.hidden = false;
+    const downloaded = triggerDownload(blob, fileName);
+
+    let sha256 = "";
+    try {
+      sha256 = await window.WDHSync.computeSha256(blob);
+    } catch (_) {}
+
+    let rec = localRecordFallback;
+    try {
+      rec = await window.WDHOfflineDB.saveRecord(Object.assign({}, localRecordFallback, { sha256 }));
+      lastPhoto.record = rec;
+    } catch (dbErr) {
+      console.warn("Gagal simpan riwayat IndexedDB:", dbErr);
+    }
 
     // Simpan juga salinan lokal untuk strip "Foto Terbaru Diambil" (terpisah dari DB web utama)
     try {
@@ -629,21 +705,19 @@
           capturedWib: wib.fullWib
         });
       }
-    } catch (_) {}
+    } catch (photoDbErr) {
+      console.warn("Gagal simpan pratinjau Foto Terbaru:", photoDbErr);
+    }
 
-    lastPhoto = { blob, fileName, code, record: rec };
-
-    const downloaded = triggerDownload(blob, fileName);
-    el.btnSharePhotoWa.hidden = false;
     toast(
       downloaded
         ? `Foto tersimpan ke Downloads & Foto Terbaru (${code}).`
-        : "Foto ditambahkan ke Foto Terbaru. Unduhan otomatis diblokir browser.",
+        : "Foto siap di Share WA. Unduhan otomatis diblokir browser.",
       3400
     );
 
-    await refreshRecentPhotos();
-    await refreshStatusAndHistory();
+    try { await refreshRecentPhotos(); } catch (_) {}
+    try { await refreshStatusAndHistory(); } catch (_) {}
     if (navigator.onLine) {
       await window.WDHSync.syncPending();
       await refreshStatusAndHistory();
@@ -831,7 +905,7 @@
       const areaVal = getAreaValue();
       const noteVal = getNoteValue();
       const wib = window.WDHWatermark.getWibParts(recNow);
-      const fileName = `${currentVideoCode}_${safeSlug(areaVal)}.${ext}`;
+      const fileName = areaVal ? `${currentVideoCode}_${safeSlug(areaVal)}.${ext}` : `${currentVideoCode}.${ext}`;
       const sha256 = await window.WDHSync.computeSha256(blob);
 
       const rec = await window.WDHOfflineDB.saveRecord({
@@ -958,7 +1032,14 @@
           <span class="sync-badge ${badge.cls}">${badge.text}</span>
         </div>
         <div class="history-sub">
-          ${item.mediaType === "video" ? "VIDEO" : "FOTO"} • ${escapeHtml(formatAreaDisplay(item.area || "All Area", item.note || ""))} • ${escapeHtml(item.capturedWib || "")}${kb ? " • " + kb : ""}
+          ${(() => {
+            const parts = [item.mediaType === "video" ? "VIDEO" : "FOTO"];
+            const aText = formatAreaDisplay(item.area || "", item.note || "");
+            if (aText) parts.push(escapeHtml(aText));
+            if (item.capturedWib) parts.push(escapeHtml(item.capturedWib));
+            if (kb) parts.push(kb);
+            return parts.join(" • ");
+          })()}
         </div>
         ${item.lastError && item.syncStatus !== "synced" ? `<div class="history-sub" style="color:#fda4af;">${escapeHtml(item.lastError)}</div>` : ""}
       `;
@@ -1010,6 +1091,95 @@
     recentObjectUrls = [];
   }
 
+  function cancelHoldTimer() {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    activeHoldPointerId = null;
+  }
+
+  function syncRecentSelectUI() {
+    const validCodes = new Set(recentItemsCache.map((it) => it.code));
+    for (const code of Array.from(selectedRecentCodes)) {
+      if (!validCodes.has(code)) selectedRecentCodes.delete(code);
+    }
+    if (!recentItemsCache.length) {
+      isRecentSelectMode = false;
+      selectedRecentCodes.clear();
+    }
+
+    const total = recentItemsCache.length;
+    const count = selectedRecentCodes.size;
+
+    el.recentSelectBar.hidden = !isRecentSelectMode;
+    el.recentPhotosHint.hidden = isRecentSelectMode || total === 0;
+    el.recentPhotosGrid.classList.toggle("is-selecting", isRecentSelectMode);
+    el.recentSelectCount.textContent = `${count} dipilih`;
+    el.btnRecentShareWa.disabled = count === 0;
+    el.btnRecentShareWa.textContent = count > 0 ? `Share WA (${count})` : "Share WA";
+    el.btnRecentSelectAll.textContent = (total > 0 && count === total) ? "Lepas Semua" : "Pilih Semua";
+
+    const thumbs = el.recentPhotosGrid.querySelectorAll(".recent-thumb");
+    thumbs.forEach((btn) => {
+      const code = btn.dataset.code || "";
+      const selected = isRecentSelectMode && selectedRecentCodes.has(code);
+      btn.classList.toggle("is-selected", selected);
+      btn.setAttribute("aria-pressed", isRecentSelectMode ? String(selected) : "false");
+      const badge = btn.querySelector(".recent-thumb-check");
+      if (badge) badge.textContent = selected ? "✓" : "";
+    });
+  }
+
+  function enterRecentSelectMode(initialCode) {
+    isRecentSelectMode = true;
+    if (initialCode) selectedRecentCodes.add(initialCode);
+    if (navigator.vibrate) {
+      try { navigator.vibrate(25); } catch (_) {}
+    }
+    syncRecentSelectUI();
+  }
+
+  function exitRecentSelectMode() {
+    cancelHoldTimer();
+    isRecentSelectMode = false;
+    selectedRecentCodes.clear();
+    syncRecentSelectUI();
+  }
+
+  function toggleRecentSelection(code) {
+    if (!code) return;
+    if (selectedRecentCodes.has(code)) selectedRecentCodes.delete(code);
+    else selectedRecentCodes.add(code);
+    syncRecentSelectUI();
+  }
+
+  function toggleSelectAllRecent() {
+    if (!recentItemsCache.length) return;
+    if (selectedRecentCodes.size === recentItemsCache.length) {
+      selectedRecentCodes.clear();
+    } else {
+      for (const item of recentItemsCache) {
+        if (item && item.code) selectedRecentCodes.add(item.code);
+      }
+    }
+    syncRecentSelectUI();
+  }
+
+  async function shareSelectedRecentPhotos() {
+    const chosen = recentItemsCache.filter((item) => item && item.blob && selectedRecentCodes.has(item.code));
+    if (!chosen.length) {
+      toast("Pilih minimal 1 foto dulu.");
+      return;
+    }
+    const entries = chosen.map((item) => ({
+      blob: item.blob,
+      fileName: item.fileName || `${item.code}.jpg`,
+      mimeType: item.mimeType || item.blob.type || "image/jpeg"
+    }));
+    await shareMediaToWhatsApp(entries);
+  }
+
   async function refreshRecentPhotos() {
     if (!window.WDHOfflineDB || typeof window.WDHOfflineDB.getRecentPhotos !== "function") return;
     let items = [];
@@ -1019,34 +1189,96 @@
       items = [];
     }
 
+    recentItemsCache = items.filter((it) => it && it.blob && it.code);
     clearRecentObjectUrls();
     el.recentPhotosGrid.innerHTML = "";
-    el.recentPhotosCount.textContent = String(items.length);
-    el.recentPhotosEmpty.hidden = items.length > 0;
+    el.recentPhotosCount.textContent = String(recentItemsCache.length);
+    el.recentPhotosEmpty.hidden = recentItemsCache.length > 0;
 
-    for (const item of items) {
-      if (!item || !item.blob) continue;
+    for (const item of recentItemsCache) {
       const objUrl = URL.createObjectURL(item.blob);
       recentObjectUrls.push(objUrl);
 
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "recent-thumb";
-      btn.setAttribute("aria-label", `Buka foto ${item.code}`);
+      btn.dataset.code = item.code;
+      btn.setAttribute("aria-label", `Foto ${item.code}`);
 
       const img = document.createElement("img");
       img.src = objUrl;
       img.alt = `${item.area || "Foto"} ${item.code}`;
       img.loading = "lazy";
+      img.draggable = false;
 
-      const meta = document.createElement("span");
-      meta.className = "recent-thumb-meta";
-      meta.textContent = formatAreaDisplay(item.area || "All Area", item.note || "");
+      const check = document.createElement("span");
+      check.className = "recent-thumb-check";
+      check.setAttribute("aria-hidden", "true");
 
-      btn.append(img, meta);
-      btn.addEventListener("click", () => openLightbox(item));
+      btn.append(img, check);
+
+      const areaText = formatAreaDisplay(item.area || "", item.note || "");
+      if (areaText) {
+        const meta = document.createElement("span");
+        meta.className = "recent-thumb-meta";
+        meta.textContent = areaText;
+        btn.appendChild(meta);
+      }
+
+      btn.addEventListener("contextmenu", (ev) => ev.preventDefault());
+
+      btn.addEventListener("pointerdown", (ev) => {
+        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        holdTriggered = false;
+        if (isRecentSelectMode) return;
+        cancelHoldTimer();
+        activeHoldPointerId = ev.pointerId;
+        holdStartX = ev.clientX;
+        holdStartY = ev.clientY;
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          activeHoldPointerId = null;
+          holdTriggered = true;
+          enterRecentSelectMode(item.code);
+        }, HOLD_DELAY_MS);
+      });
+
+      btn.addEventListener("pointermove", (ev) => {
+        if (!holdTimer || ev.pointerId !== activeHoldPointerId) return;
+        const dist = Math.hypot(ev.clientX - holdStartX, ev.clientY - holdStartY);
+        if (dist > HOLD_MOVE_TOLERANCE_PX) cancelHoldTimer();
+      });
+
+      btn.addEventListener("pointerup", (ev) => {
+        if (ev.pointerId === activeHoldPointerId) cancelHoldTimer();
+      });
+
+      btn.addEventListener("pointercancel", (ev) => {
+        if (ev.pointerId === activeHoldPointerId) cancelHoldTimer();
+      });
+
+      btn.addEventListener("pointerleave", (ev) => {
+        if (ev.pointerType === "mouse" && ev.pointerId === activeHoldPointerId) cancelHoldTimer();
+      });
+
+      btn.addEventListener("click", (ev) => {
+        if (holdTriggered) {
+          holdTriggered = false;
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
+        if (isRecentSelectMode) {
+          toggleRecentSelection(item.code);
+        } else {
+          openLightbox(item);
+        }
+      });
+
       el.recentPhotosGrid.appendChild(btn);
     }
+
+    syncRecentSelectUI();
   }
 
   function applyLightboxZoom(nextZoom) {
@@ -1064,8 +1296,11 @@
     activeLightboxUrl = URL.createObjectURL(item.blob);
     el.lightboxImg.src = activeLightboxUrl;
     el.lightboxTitle.textContent = item.code || "Pratinjau Foto";
-    const areaLine = formatAreaDisplay(item.area || "All Area", item.note || "");
-    el.lightboxMeta.textContent = `${areaLine}${item.capturedWib ? " • " + item.capturedWib : ""}`;
+    const areaLine = formatAreaDisplay(item.area || "", item.note || "");
+    const lbMetaParts = [];
+    if (areaLine) lbMetaParts.push(areaLine);
+    if (item.capturedWib) lbMetaParts.push(item.capturedWib);
+    el.lightboxMeta.textContent = lbMetaParts.join(" • ");
     applyLightboxZoom(1);
     el.lightboxStage.scrollTop = 0;
     el.lightboxStage.scrollLeft = 0;
@@ -1086,24 +1321,11 @@
   async function shareLightboxPhoto() {
     if (!activeLightboxItem) return;
     const item = activeLightboxItem;
-    let rec = null;
-    try {
-      const all = await window.WDHOfflineDB.getAllRecords();
-      rec = all.find((r) => r.code === item.code) || null;
-    } catch (_) {}
-    if (!rec) {
-      rec = {
-        code: item.code,
-        headerTitle: item.headerTitle || "LAPORAN HARIAN",
-        capturedWib: item.capturedWib || "",
-        area: item.area || "All Area",
-        note: item.note || "",
-        address: item.address || "",
-        coords: item.coords || "",
-        syncStatus: "pending_sync"
-      };
-    }
-    await shareToWhatsApp(item.blob, item.fileName || `${item.code}.jpg`, item.mimeType || "image/jpeg", rec);
+    await shareMediaToWhatsApp([{
+      blob: item.blob,
+      fileName: item.fileName || `${item.code}.jpg`,
+      mimeType: item.mimeType || "image/jpeg"
+    }]);
   }
 
   async function deleteLightboxPhoto() {
@@ -1246,19 +1468,13 @@
     el.inputPersonName.addEventListener("input", syncPersonInput);
     el.inputPersonName.addEventListener("change", syncPersonInput);
 
-    // Dropdown Area / Lokasi (Basement 1 s/d Rooftop + manual fallback)
+    // Dropdown Area / Lokasi (kosong, Basement 1, Basement 2, Lt. 1–8, Rooftop, All Area + manual)
     const saveAreaSelection = () => {
       const isCustom = el.selectArea.value === "__custom__";
       el.inputAreaCustom.hidden = !isCustom;
-      if (!isCustom) {
-        try {
-          localStorage.setItem(window.WDHWatermark.KEYS.customArea, getAreaValue());
-        } catch (_) {}
-      } else if (el.inputAreaCustom.value.trim()) {
-        try {
-          localStorage.setItem(window.WDHWatermark.KEYS.customArea, el.inputAreaCustom.value.trim());
-        } catch (_) {}
-      }
+      try {
+        localStorage.setItem(window.WDHWatermark.KEYS.customArea, getAreaValue());
+      } catch (_) {}
     };
     el.selectArea.addEventListener("change", () => {
       saveAreaSelection();
@@ -1289,8 +1505,17 @@
     });
     el.btnSharePhotoWa.addEventListener("click", () => {
       if (!lastPhoto) return;
-      shareToWhatsApp(lastPhoto.blob, lastPhoto.fileName, "image/jpeg", lastPhoto.record);
+      shareMediaToWhatsApp([{
+        blob: lastPhoto.blob,
+        fileName: lastPhoto.fileName,
+        mimeType: "image/jpeg"
+      }]);
     });
+
+    // Bar kontrol multiselect Foto Terbaru Diambil
+    el.btnRecentSelectAll.addEventListener("click", toggleSelectAllRecent);
+    el.btnRecentShareWa.addEventListener("click", shareSelectedRecentPhotos);
+    el.btnRecentCancelSelect.addEventListener("click", exitRecentSelectMode);
 
     // Lightbox Foto Terbaru (Zoom / Share WA / Hapus)
     el.btnCloseLightbox.addEventListener("click", closeLightbox);
@@ -1311,7 +1536,9 @@
     el.btnLightboxShareWa.addEventListener("click", shareLightboxPhoto);
     el.btnLightboxDelete.addEventListener("click", deleteLightboxPhoto);
     document.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && !el.photoLightboxModal.hidden) closeLightbox();
+      if (ev.key !== "Escape") return;
+      if (!el.photoLightboxModal.hidden) closeLightbox();
+      else if (isRecentSelectMode) exitRecentSelectMode();
     });
 
     // Video
@@ -1334,7 +1561,11 @@
     });
     el.btnShareVideoWa.addEventListener("click", () => {
       if (!lastVideo) return;
-      shareToWhatsApp(lastVideo.blob, lastVideo.fileName, lastVideo.blob.type, lastVideo.record);
+      shareMediaToWhatsApp([{
+        blob: lastVideo.blob,
+        fileName: lastVideo.fileName,
+        mimeType: lastVideo.blob.type
+      }]);
     });
     el.btnResetVideo.addEventListener("click", () => {
       if (lastVideo && lastVideo.url) URL.revokeObjectURL(lastVideo.url);
@@ -1466,7 +1697,7 @@
         refreshStatusAndHistory();
       }
       if (ev.key === window.WDHWatermark.KEYS.customArea && document.activeElement !== el.inputAreaCustom) {
-        setAreaValue(localStorage.getItem(window.WDHWatermark.KEYS.customArea) || "Basement 1");
+        setAreaValue(localStorage.getItem(window.WDHWatermark.KEYS.customArea) || "");
       }
     });
   }
@@ -1474,7 +1705,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261226-1-r5").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261227-1-r7").catch(() => {});
     });
   }
 

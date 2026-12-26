@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261226-1-r5" />
+  <link rel="stylesheet" href="./style.css?v=20261227-1-r7" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="Saturn Verified" />
       <div>
         <h1 class="brand-title">Saturn Verified Offline</h1>
-        <span class="brand-sub">V1 r5 • Simpan Galeri &amp; Share WA</span>
+        <span class="brand-sub">V1 r7 • Simpan Galeri &amp; Share WA</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -86,7 +86,9 @@
       <div class="field">
         <label for="selectArea">Area / Lokasi</label>
         <select id="selectArea">
+          <option value="">(Tanpa area)</option>
           <option value="Basement 1">Basement 1</option>
+          <option value="Basement 2">Basement 2</option>
           <option value="Lt. 1">Lt. 1</option>
           <option value="Lt. 2">Lt. 2</option>
           <option value="Lt. 3">Lt. 3</option>
@@ -132,10 +134,21 @@
 
       <!-- Strip Foto Terbaru Diambil (disimpan di IndexedDB lokal agar bisa diklik untuk zoom / hapus) -->
       <section class="recent-section" id="recentPhotosSection" aria-label="Foto Terbaru Diambil">
-        <div class="recent-head">
+        <div class="recent-head" id="recentPhotosHead">
           <span class="recent-title">Foto Terbaru Diambil</span>
           <span class="recent-count" id="recentPhotosCount">0</span>
         </div>
+        <div class="recent-select-bar" id="recentSelectBar" hidden>
+          <div class="recent-select-info">
+            <span class="recent-select-count" id="recentSelectCount">0 dipilih</span>
+            <button type="button" class="btn-bare is-cyan recent-select-btn" id="btnRecentSelectAll">Pilih Semua</button>
+          </div>
+          <div class="recent-select-actions">
+            <button type="button" class="btn-primary is-wa btn-compact recent-share-btn" id="btnRecentShareWa" disabled>Share WA</button>
+            <button type="button" class="btn-bare recent-select-btn" id="btnRecentCancelSelect">Batal</button>
+          </div>
+        </div>
+        <p class="hint-line recent-hint" id="recentPhotosHint" hidden>Tekan lama foto untuk pilih banyak &amp; Share WA sekaligus.</p>
         <div class="recent-grid" id="recentPhotosGrid"></div>
         <p class="hint-line" id="recentPhotosEmpty">Belum ada foto terbaru di perangkat ini.</p>
       </section>
@@ -293,10 +306,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261226-1-r5"></script>
-  <script src="./offline-db.js?v=20261226-1-r5"></script>
-  <script src="./watermark.js?v=20261226-1-r5"></script>
-  <script src="./sync.js?v=20261226-1-r5"></script>
-  <script src="./app.js?v=20261226-1-r5"></script>
+  <script src="./firebase-config.js?v=20261227-1-r7"></script>
+  <script src="./offline-db.js?v=20261227-1-r7"></script>
+  <script src="./watermark.js?v=20261227-1-r7"></script>
+  <script src="./sync.js?v=20261227-1-r7"></script>
+  <script src="./app.js?v=20261227-1-r7"></script>
 </body>
 </html>
