@@ -1,5 +1,23 @@
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
+## V1 r10 — 2026-12-27 (Build: 20261227-1-r10)
+**Status:** Logo InKes default bawaan (tanpa unggah file), toggle tampil/sembunyi otomatis aktif, dan slider skala proporsional dengan default tengah
+**CACHE_NAME:** `watermark-saturnverfied-v1-20261227-r10`
+
+### Diperbaiki & Ditambahkan
+* **`logo-INKES.webp`:** Ditambahkan (512×502 RGBA WebP) hasil pembersihan latar putih luar transparan dengan *edge decontamination* anti-halo (lingkaran putih, pita, dan tulisan bagian dalam tetap utuh tajam).
+* **`watermark.js`:**
+  * Logo InKes bawaan (`./logo-INKES.webp` + fallback tertanam data URL WebP 384×376 transparan) langsung dirender di atas judul laporan kiri bawah tanpa unggah file manual.
+  * Kunci toggle dinaikkan ke `wdh_wm_show_top_logo_v2` dengan nilai awal `true` (langsung tampil saat aplikasi dibuka).
+  * Menambahkan `getTopLogoScale()` dan `setTopLogoScale()` (`wdh_wm_top_logo_scale_v1`) dengan rentang `0.50`–`1.50` (default `1.00` = tepat di tengah indikator, skala proporsional rasio terkunci).
+  * Mengabaikan logo kustom unggahan lama (`wdh_wm_custom_top_logo_v1`) pada renderer serta menghapus `./notif-icon.png` dari rantai fallback logo InKes.
+* **`index.html`, `style.css`, & `app.js`:**
+  * Menghapus input unggah file, tombol **Unggah PNG/WebP/JPG**, pratinjau unggahan, dan tombol **Reset** logo di modal Pengaturan.
+  * Menyisakan hanya sakelar **Tampilkan Logo InKes di Atas Judul** (`checked` default) dan slider **Skala Logo InKes** (`50%`–`150%`, default `100%` di tengah dengan label `Kecil • Sedang • Max`).
+  * Mengoptimalkan `ensureCustomTopLogoLoaded()` agar memakai ulang cache logo yang sudah dimuat.
+  * Menaikkan versi tampilan dan query cache-bust ke `V1 r10` / `20261227-1-r10`.
+* **`sw.js` & `sync.js`:** Menaikkan `CACHE_NAME` ke `watermark-saturnverfied-v1-20261227-r10`, memindahkan `./logo-INKES.webp` ke `CORE_ASSETS` agar selalu ter-cache offline, serta menaikkan `APP_VERSION` ke `V1-r10` (aturan `firestore.rules` tidak berubah dari `V1-r9`).
+
 ## V1 r5 — 2026-12-26 (Build: 20261226-1-r5)
 **Status:** Pembersihan antarmuka foto, strip Foto Terbaru + Lightbox zoom/hapus, dropdown Area & Keterangan, input Personil di layar utama, dan perbaikan bug kode asli/keterangan watermark
 **CACHE_NAME:** `watermark-saturnverfied-v1-20261226-r5`

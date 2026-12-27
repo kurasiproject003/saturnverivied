@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#062328" />
-  <meta name="description" content="Kamera watermark Saturn Verified mode offline — simpan galeri, Share WA, dan catat otomatis kode asli WDH ke server saat online." />
+  <meta name="description" content="Kamera live watermark Saturn Verified mode offline — simpan lokal tanpa popup unduhan, Share WA multifoto, dan sinkronisasi kode asli WDH ke server." />
   <title>Saturn Verified Offline — Kamera Watermark</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
 
-  <!-- Font lokal offline (opsional, disalin dari repo monitoring-cs-inkes) -->
+  <!-- Font lokal offline (disalin dari repo monitoring-cs-inkes) -->
   <style>
     @font-face {
       font-family: "Noto Sans ExtraCondensed";
@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261227-1-r8" />
+  <link rel="stylesheet" href="./style.css?v=20261227-1-r10" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="Saturn Verified" />
       <div>
         <h1 class="brand-title">Saturn Verified Offline</h1>
-        <span class="brand-sub">V1 r8 • Simpan Galeri &amp; Share WA</span>
+        <span class="brand-sub">V1 r10 • Kamera Live &amp; Share WA</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -52,12 +52,12 @@
   </header>
 
   <main class="container">
-    <!-- Status jaringan, akun, & antrean kode asli -->
+    <!-- Status jaringan, akun/mode tamu, & antrean kode asli -->
     <section class="status-strip" aria-label="Status Koneksi dan Sinkronisasi">
       <div class="status-pills">
         <span class="dot-label"><span class="dot" id="netDot"></span><span id="netLabel">Memeriksa…</span></span>
         <span class="dot-label" id="pendingLabel">Antrean: 0</span>
-        <span class="dot-label" id="authLabel">Akun: —</span>
+        <span class="dot-label" id="authLabel">Mode: —</span>
       </div>
       <div class="status-pills">
         <button type="button" class="btn-bare is-cyan" id="btnSyncNow">↻ Sinkronkan</button>
@@ -66,7 +66,7 @@
     </section>
 
     <div class="notice" id="configNotice" hidden>
-      Sinkronisasi server belum aktif karena <code>firebase-config.js</code> belum berisi <code>apiKey</code> proyek <strong>monitoring-db057</strong>. Kamera offline, watermark, simpan galeri, dan Share WA tetap berjalan penuh — salin <code>firebase-config.js</code> dari repo <code>monitoring-cs-inkes</code> agar kode asli otomatis tercatat.
+      Sinkronisasi server belum aktif karena <code>firebase-config.js</code> belum berisi <code>apiKey</code> proyek <strong>monitoring-db057</strong>. Kamera live offline, watermark, simpan lokal, dan Share WA tetap berjalan penuh.
     </div>
 
     <!-- Navigasi Mode -->
@@ -80,7 +80,7 @@
     <section class="fields-grid" id="inputMetaSection">
       <div class="field field-span-full">
         <label for="inputPersonName">Nama Personil / Petugas</label>
-        <input type="text" id="inputPersonName" maxlength="48" placeholder="Contoh: Khusnul Adim (Kosongkan = ikut nama akun)" autocomplete="off" />
+        <input type="text" id="inputPersonName" maxlength="48" placeholder="Contoh: Khusnul Adim (Kosongkan = ikut akun / Petugas)" autocomplete="off" />
       </div>
 
       <div class="field">
@@ -115,24 +115,44 @@
       </div>
     </section>
 
-    <!-- VIEW: FOTO -->
+    <!-- VIEW: FOTO (Kamera Live WebRTC utama + Overlay Guard 1,5 detik + Fallback Kamera HP) -->
     <section id="viewPhoto" aria-label="Mode Kamera Foto">
       <input type="file" id="nativeCameraInput" accept="image/*" capture="environment" hidden />
 
-      <div class="stage-card">
+      <div class="stage-card" id="photoStageCard">
         <div class="stage-placeholder" id="photoPlaceholder">
-          <strong>Kamera Foto Offline Siap</strong>
-          Foto langsung memakai kamera bawaan HP (tanpa crop/zoom browser), distempel watermark Saturn Verified, lalu otomatis disimpan ke folder Downloads / Galeri &amp; Foto Terbaru.
+          <strong>Kamera Live Watermark Siap</strong>
+          Tekan <em>Aktifkan Kamera</em> untuk jepret cepat ber-watermark Saturn Verified tanpa layar konfirmasi (✓) dan tanpa popup unduhan — hasil langsung masuk ke Foto Terbaru.
         </div>
+        <canvas id="photoLiveCanvas" hidden></canvas>
         <canvas id="photoPreviewCanvas" hidden></canvas>
+        <div class="shutter-flash" id="photoShutterFlash" hidden aria-hidden="true"></div>
+
+        <!-- Overlay Guard hasil foto (tahan double-tap 1,5 detik; tap-to-dismiss aktif setelah 400ms) -->
+        <div class="capture-overlay" id="photoResultOverlay" hidden role="status" aria-live="polite">
+          <img id="photoOverlayImg" alt="Hasil foto ber-watermark" />
+          <div class="capture-overlay-bar">
+            <div class="capture-overlay-meta">
+              <strong id="photoOverlayCode">WDH-</strong>
+              <span id="photoOverlayHint">Menyimpan lokal…</span>
+            </div>
+            <div class="capture-overlay-progress" aria-hidden="true">
+              <div class="capture-overlay-fill" id="photoOverlayFill"></div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="action-row" style="margin-top: 14px;">
-        <button type="button" class="btn-primary" id="btnTakePhoto">Ambil Foto</button>
+        <button type="button" class="btn-primary" id="btnStartPhotoCam">Aktifkan Kamera</button>
+        <button type="button" class="btn-primary is-shutter" id="btnSnapPhoto" hidden>◉ Jepret Foto</button>
         <button type="button" class="btn-primary is-wa" id="btnSharePhotoWa" hidden>Share WA</button>
+        <button type="button" class="btn-bare is-cyan" id="btnSwitchPhotoFacing" hidden>↻ Balik Kamera</button>
+        <button type="button" class="btn-bare" id="btnStopPhotoCam" hidden>Tutup Kamera</button>
+        <button type="button" class="btn-bare is-gold" id="btnTakePhoto">Kamera HP</button>
       </div>
 
-      <!-- Strip Foto Terbaru Diambil (disimpan di IndexedDB lokal agar bisa diklik untuk zoom / hapus) -->
+      <!-- Strip Foto Terbaru Diambil (IndexedDB lokal, fallback memori bila IndexedDB gagal) -->
       <section class="recent-section" id="recentPhotosSection" aria-label="Foto Terbaru Diambil">
         <div class="recent-head" id="recentPhotosHead">
           <span class="recent-title">Foto Terbaru Diambil</span>
@@ -149,7 +169,7 @@
             <button type="button" class="btn-bare recent-select-btn" id="btnRecentCancelSelect">Batal</button>
           </div>
         </div>
-        <p class="hint-line recent-hint" id="recentPhotosHint" hidden>Tekan lama foto untuk pilih banyak &amp; Share WA sekaligus.</p>
+        <p class="hint-line recent-hint" id="recentPhotosHint" hidden>Tekan lama foto untuk pilih banyak, hapus masal, atau Share WA sekaligus.</p>
         <div class="recent-grid" id="recentPhotosGrid"></div>
         <p class="hint-line" id="recentPhotosEmpty">Belum ada foto terbaru di perangkat ini.</p>
       </section>
@@ -179,10 +199,10 @@
           <span id="videoVerifyCodeText">WDH-</span>
           <button type="button" class="btn-bare" id="btnCopyVideoCode">Salin Kode</button>
         </div>
-        <p class="hint-line" id="videoStatusLine">Video otomatis tersimpan ke folder Downloads HP.</p>
+        <p class="hint-line" id="videoStatusLine">Video siap disimpan atau dibagikan ke WhatsApp.</p>
         <div class="action-row">
           <button type="button" class="btn-primary is-wa" id="btnShareVideoWa">Share WA</button>
-          <button type="button" class="btn-bare is-gold" id="btnSaveVideoAgain">↓ Simpan Ulang</button>
+          <button type="button" class="btn-bare is-gold" id="btnSaveVideoAgain">↓ Simpan Video</button>
           <button type="button" class="btn-bare" id="btnResetVideo">Rekam Ulang</button>
         </div>
       </div>
@@ -202,7 +222,7 @@
     </section>
   </main>
 
-  <!-- Modal Lightbox Foto Terbaru (Perbesar / Share WA / Hapus) -->
+  <!-- Modal Lightbox Foto Terbaru (Perbesar / Unduh / Share WA / Hapus) -->
   <div class="lightbox-backdrop" id="photoLightboxModal" hidden role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
     <div class="lightbox-header">
       <div class="lightbox-heading">
@@ -221,6 +241,7 @@
         <button type="button" class="btn-bare is-cyan" id="btnZoomIn" aria-label="Perbesar">+ Perbesar</button>
       </div>
       <div class="lightbox-action-group">
+        <button type="button" class="btn-bare is-gold" id="btnLightboxDownload">↓ Unduh</button>
         <button type="button" class="btn-primary is-wa btn-compact" id="btnLightboxShareWa">Share WA</button>
         <button type="button" class="btn-bare is-danger" id="btnLightboxDelete">Hapus Foto</button>
       </div>
@@ -241,12 +262,19 @@
           <input type="text" id="wmHeaderTitleInput" maxlength="42" placeholder="LAPORAN HARIAN" />
           <button type="button" class="btn-bare is-gold" id="btnResetHeaderTitle">Reset</button>
         </div>
+        <div class="preset-chips" aria-label="Preset judul header">
+          <button type="button" class="wm-chip" data-header-preset="LAPORAN HARIAN">LAPORAN HARIAN</button>
+          <button type="button" class="wm-chip" data-header-preset="LAPORAN KERJA">LAPORAN KERJA</button>
+          <button type="button" class="wm-chip" data-header-preset="EVENT">EVENT</button>
+          <button type="button" class="wm-chip" data-header-preset="INSPEKSI">INSPEKSI</button>
+          <button type="button" class="wm-chip" data-header-preset="MAINTENANCE">MAINTENANCE</button>
+        </div>
       </div>
 
       <div class="slider-row">
         <div class="slider-row-head">
           <span>Transparansi Latar Kartu</span>
-          <strong id="panelAlphaVal">78%</strong>
+          <strong id="panelAlphaVal">72%</strong>
         </div>
         <input type="range" id="panelAlphaRange" min="0" max="100" step="1" />
       </div>
@@ -256,20 +284,23 @@
           <span>Skala Ukuran Kartu</span>
           <strong id="cardScaleVal">100%</strong>
         </div>
-        <input type="range" id="cardScaleRange" min="70" max="130" step="1" />
+        <input type="range" id="cardScaleRange" min="75" max="145" step="1" />
       </div>
 
       <div class="toggle-line">
-        <label for="toggleShowTopLogo">Tampilkan Logo di Atas Judul Laporan</label>
-        <input type="checkbox" id="toggleShowTopLogo" />
+        <label for="toggleShowTopLogo">Tampilkan Logo InKes di Atas Judul</label>
+        <input type="checkbox" id="toggleShowTopLogo" checked />
       </div>
-      <div class="field">
-        <label>Logo Kustom di Atas Judul Laporan</label>
-        <div class="logo-preview-wrap">
-          <img id="wmTopLogoPreview" class="logo-preview-img" alt="Pratinjau logo atas judul" hidden />
-          <input type="file" id="wmTopLogoFileInput" accept="image/png,image/webp,image/jpeg" hidden />
-          <button type="button" class="btn-bare is-cyan" id="btnPickTopLogo">Unggah PNG/WebP/JPG</button>
-          <button type="button" class="btn-bare is-danger" id="btnResetTopLogo">Reset</button>
+      <div class="slider-row">
+        <div class="slider-row-head">
+          <span>Skala Logo InKes</span>
+          <strong id="topLogoScaleVal">100%</strong>
+        </div>
+        <input type="range" id="topLogoScaleRange" min="50" max="150" step="1" value="100" />
+        <div class="slider-scale-hints" aria-hidden="true">
+          <span>Kecil</span>
+          <span>Sedang</span>
+          <span>Max</span>
         </div>
       </div>
 
@@ -319,10 +350,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261227-1-r8"></script>
-  <script src="./offline-db.js?v=20261227-1-r8"></script>
-  <script src="./watermark.js?v=20261227-1-r8"></script>
-  <script src="./sync.js?v=20261227-1-r8"></script>
-  <script src="./app.js?v=20261227-1-r8"></script>
+  <script src="./firebase-config.js?v=20261227-1-r10"></script>
+  <script src="./offline-db.js?v=20261227-1-r10"></script>
+  <script src="./watermark.js?v=20261227-1-r10"></script>
+  <script src="./sync.js?v=20261227-1-r10"></script>
+  <script src="./app.js?v=20261227-1-r10"></script>
 </body>
 </html>

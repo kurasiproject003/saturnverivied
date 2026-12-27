@@ -1,29 +1,30 @@
 /**
- * sw.js — Service Worker khusus repo watermark-saturnverfied
+ * sw.js — Service Worker khusus repo watermark-saturnverfied (V1-r10)
  * CACHE_NAME terpisah dari monitoring-cs-inkes agar tidak pernah bentrok.
  */
-const CACHE_NAME = "watermark-saturnverfied-v1-20261227-r8";
+const CACHE_NAME = "watermark-saturnverfied-v1-20261227-r10";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=20261227-1-r8",
+  "./style.css?v=20261227-1-r10",
   "./style.css",
-  "./app.js?v=20261227-1-r8",
+  "./app.js?v=20261227-1-r10",
   "./app.js",
-  "./watermark.js?v=20261227-1-r8",
+  "./watermark.js?v=20261227-1-r10",
   "./watermark.js",
-  "./offline-db.js?v=20261227-1-r8",
+  "./offline-db.js?v=20261227-1-r10",
   "./offline-db.js",
-  "./sync.js?v=20261227-1-r8",
+  "./sync.js?v=20261227-1-r10",
   "./sync.js",
-  "./firebase-config.js?v=20261227-1-r8",
+  "./firebase-config.js?v=20261227-1-r10",
   "./firebase-config.js",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
   "./icon-maskable-512.png",
-  "./logo-saturnus.webp"
+  "./logo-saturnus.webp",
+  "./logo-INKES.webp"
 ];
 
 // Aset opsional (disalin dari root monitoring-cs-inkes). Gagal 404 tidak menggagalkan install SW.
@@ -32,7 +33,6 @@ const OPTIONAL_ASSETS = [
   "./NotoSansExtraCondensed-SemiBold.woff2",
   "./NotoSansExtraCondensed-Bold.woff2",
   "./ironman-head.webp",
-  "./logo-INKES.webp",
   "./logo-INKES.png",
   "./logo-CS-INHOUSE.webp",
   "./logo-K3.png"
