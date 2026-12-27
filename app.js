@@ -1,5 +1,13 @@
 /**
- * app.js — Pengendali utama Saturn Verified Offline (V2-r1)
+ * app.js — Pengendali utama Saturn Verified Offline (V2-r2)
+ * Pembaruan V2-r2:
+ * - Pindah tombol balik kamera depan/belakang (#btnSwitchPhotoFacing) ke bar atas kanan
+ *   HUD kamera live di sebelah kiri tombol Pengaturan.
+ * - Hapus tombol ikon mode kamera HP saat kamera live aktif
+ *   (fallback tombol "Kamera HP" tetap tersedia saat kamera live tidak aktif).
+ * - Tambah tombol ganti mode Rekam Video (#btnHudSwitchVideo) di dock kanan bawah
+ *   kamera live: langsung beralih ke tab Rekam Video, menyamakan arah kamera, & menyalakan
+ *   kamera video (dengan jeda rilis singkat agar aman di Android/ColorOS).
  * Pembaruan V2-r1:
  * - Tampilan kamera live layar penuh (100dvh, edge-to-edge tanpa pillarbox hitam) dengan
  *   top HUD & bottom shutter dock di luar area watermark sehingga Saturn verified & kartu
@@ -212,7 +220,7 @@
     camHudTop: $("camHudTop"),
     camHudBottom: $("camHudBottom"),
     btnHudAspect: $("btnHudAspect"),
-    btnHudNativeCam: $("btnHudNativeCam"),
+    btnHudSwitchVideo: $("btnHudSwitchVideo"),
     btnHudSettings: $("btnHudSettings"),
     hudSelectArea: $("hudSelectArea"),
     hudSelectNote: $("hudSelectNote"),
@@ -1349,6 +1357,29 @@
     }
   }
 
+  // ---------------- Switch Cepat HUD Foto -> Mode Rekam Video (V2 r2) ----------------
+  async function switchPhotoCamToVideoMode() {
+    if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
+    const hadPhotoCam = Boolean(photoMediaStream);
+    facingMode = photoFacingMode;
+    if (el.btnHudSwitchVideo) el.btnHudSwitchVideo.disabled = true;
+    if (el.btnSwitchPhotoFacing) el.btnSwitchPhotoFacing.disabled = true;
+    try {
+      toast("Beralih ke Mode Rekam Video…", 1300);
+      switchTab("video");
+      if (hadPhotoCam) {
+        // Jeda singkat agar driver kamera Android/ColorOS melepas handle sebelum buka ulang + audio
+        await new Promise((resolve) => setTimeout(resolve, 140));
+      }
+      if (currentTab === "video") {
+        await startCameraStream();
+      }
+    } finally {
+      if (el.btnHudSwitchVideo) el.btnHudSwitchVideo.disabled = false;
+      if (el.btnSwitchPhotoFacing) el.btnSwitchPhotoFacing.disabled = false;
+    }
+  }
+
   // ---------------- Mode VIDEO ----------------
   async function startCameraStream() {
     stopPhotoCameraStream(false);
@@ -2264,10 +2295,9 @@
     if (el.btnHudSettings) {
       el.btnHudSettings.addEventListener("click", openSettings);
     }
-    if (el.btnHudNativeCam) {
-      el.btnHudNativeCam.addEventListener("click", () => {
-        if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
-        el.nativeCameraInput.click();
+    if (el.btnHudSwitchVideo) {
+      el.btnHudSwitchVideo.addEventListener("click", () => {
+        switchPhotoCamToVideoMode();
       });
     }
     if (el.btnHudLastThumb) {
@@ -2285,6 +2315,7 @@
     el.btnStartPhotoCam.addEventListener("click", () => startPhotoCameraStream(false, false));
     el.btnSnapPhoto.addEventListener("click", () => captureLivePhoto());
     el.btnSwitchPhotoFacing.addEventListener("click", () => {
+      if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
       photoFacingMode = photoFacingMode === "environment" ? "user" : "environment";
       startPhotoCameraStream(false, true);
     });
@@ -2643,7 +2674,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261227-2-r1").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261227-2-r2").catch(() => {});
     });
   }
 

@@ -1,5 +1,29 @@
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
+## V2 r2 — 2026-12-27 (Build: 20261227-2-r2)
+**Status:** Pemindahan tombol ganti kamera depan/belakang ke bar atas HUD, penghapusan ikon Kamera HP saat kamera live aktif, dan penambahan tombol pindah mode Rekam Video di dock kanan bawah
+**CACHE_NAME:** `watermark-saturnverfied-v2-20261227-r2`
+
+### Diperbaiki & Ditambahkan
+* **`index.html`:**
+  * Menghapus tombol ikon **Kamera HP** (`#btnHudNativeCam`) dari top HUD saat kamera live aktif (fallback tombol **Kamera HP** di layar utama `#photoMainActions` tetap tersedia ketika kamera live tidak aktif).
+  * Memindahkan tombol **Balik Kamera** (`#btnSwitchPhotoFacing`) ke bar atas kanan HUD (di sebelah kiri ikon **⚙ Atur**).
+  * Menambahkan tombol **Pindah ke Mode Rekam Video** (`#btnHudSwitchVideo`, ikon kamera video dengan titik lensa merah `#fb7185`) di dock kanan bawah pada posisi tombol balik kamera sebelumnya.
+  * Menaikkan label versi dan seluruh query cache-bust ke `V2 r2` / `?v=20261227-2-r2`.
+* **`style.css`:**
+  * Mengubah `.cam-hud-row` menjadi CSS Grid `1fr auto 1fr` agar tombol rasio **Penuh / Asli** tetap presisi di tengah layar di antara tombol `✕` dan `[Balik Kamera, Pengaturan]`.
+  * Memperbesar area sentuh `.cam-hud-icon-btn` menjadi `40×40px` (`gap: 6px` di `.cam-hud-right`), menambah efek putar halus `.cam-hud-flip-btn:active`, dan menghapus `rotate(45deg)` dari `.cam-dock-icon-btn:active`.
+  * Menambahkan aksen pinggiran & status aktif rose-red halus (`.cam-dock-icon-btn.is-video-switch`) untuk tombol mode Rekam Video.
+* **`app.js`:**
+  * Menghapus referensi & listener `#btnHudNativeCam`.
+  * Menambahkan `switchPhotoCamToVideoMode()` yang terhubung ke `#btnHudSwitchVideo`: langsung berpindah ke tab **Rekam Video**, menyamakan `facingMode = photoFacingMode`, memberi jeda rilis singkat (`140ms`) agar handle kamera Android/ColorOS terlepas penuh sebelum `getUserMedia` video+audio dijalankan, dan mengaktifkan kamera video otomatis.
+  * Menambahkan *guard* `if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;` pada `#btnSwitchPhotoFacing`.
+  * Menaikkan registrasi Service Worker ke `./sw.js?v=20261227-2-r2`.
+* **`sync.js` & `sw.js`:** Menaikkan `APP_VERSION` ke `V2-r2`, `CACHE_NAME` ke `watermark-saturnverfied-v2-20261227-r2`, dan query aset ke `?v=20261227-2-r2` (skema Firestore & `firestore.rules` tidak berubah).
+
+### Catatan Update Berikutnya (Disimpan)
+* **Poin 1:** Disimpan untuk rilis berikutnya (belum diterapkan di `V2 r2`).
+
 ## V2 r1 — 2026-12-27 (Build: 20261227-2-r1)
 **Status:** Kamera live layar penuh ala bawaan HP (edge-to-edge), perbaikan delay jepret, pindah tombol Share WA ke header Foto Terbaru (teks hijau polos + ikon WhatsApp), dan tombol rana bulat putih cincin luar
 **CACHE_NAME:** `watermark-saturnverfied-v2-20261227-r1`
