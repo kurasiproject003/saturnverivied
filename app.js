@@ -1,5 +1,17 @@
 /**
- * app.js — Pengendali utama Saturn Verified Offline (V1-r10)
+ * app.js — Pengendali utama Saturn Verified Offline (V2-r1)
+ * Pembaruan V2-r1:
+ * - Tampilan kamera live layar penuh (100dvh, edge-to-edge tanpa pillarbox hitam) dengan
+ *   top HUD & bottom shutter dock di luar area watermark sehingga Saturn verified & kartu
+ *   laporan 100% utuh tak tertutupi.
+ * - Rasio Penuh (default, center-crop presisi 1:1 antara pratinjau & JPEG) / Asli.
+ * - Optimasi latensi jepret: kilat & getar instan di awal klik, pause drawPhotoLoop saat
+ *   capture/overlay, reusable snap canvas, cache metadata live preview, overlay guard
+ *   1,0 detik (dismiss 300ms) langsung tampil setelah encode JPEG 0.90 tanpa menunggu
+ *   IndexedDB (saveRecord + saveRecentPhoto paralel di latar belakang).
+ * - Tombol Share WA dipindah ke kanan header Foto Terbaru Diambil (teks hijau polos +
+ *   ikon WhatsApp inline tanpa kartu pembungkus).
+ * - Tombol jepret memakai lingkaran putih cincin luar khas kamera bawaan HP.
  * Pembaruan V1-r10:
  * - Logo InKes bawaan (`logo-INKES.webp` + fallback tertanam) langsung tampil otomatis
  *   di atas judul laporan kiri bawah tanpa unggah file manual.
@@ -162,7 +174,9 @@
           headerTitle: opts.headerTitle || core.getHeaderTitle(),
           showAddress: typeof opts.showAddress === "boolean" ? opts.showAddress : core.getShowAddress(),
           showCoords: typeof opts.showCoords === "boolean" ? opts.showCoords : core.getShowCoords(),
-          coordsText: opts.coords || core.getCustomCoords() || ""
+          coordsText: opts.coords || core.getCustomCoords() || "",
+          isLivePreview: Boolean(opts.isLivePreview),
+          freshLuma: Boolean(opts.freshLuma)
         };
         core.draw(ctx, w, h, meta, cachedLogos || {});
       }
@@ -194,6 +208,22 @@
     viewPhoto: $("viewPhoto"),
     nativeCameraInput: $("nativeCameraInput"),
     photoStageCard: $("photoStageCard"),
+    photoStageViewport: $("photoStageViewport"),
+    camHudTop: $("camHudTop"),
+    camHudBottom: $("camHudBottom"),
+    btnHudAspect: $("btnHudAspect"),
+    btnHudNativeCam: $("btnHudNativeCam"),
+    btnHudSettings: $("btnHudSettings"),
+    hudSelectArea: $("hudSelectArea"),
+    hudSelectNote: $("hudSelectNote"),
+    hudCustomRow: $("hudCustomRow"),
+    hudCustomAreaInput: $("hudCustomAreaInput"),
+    hudCustomNoteInput: $("hudCustomNoteInput"),
+    btnHudCustomDone: $("btnHudCustomDone"),
+    btnHudLastThumb: $("btnHudLastThumb"),
+    hudLastThumbImg: $("hudLastThumbImg"),
+    hudLastThumbIcon: $("hudLastThumbIcon"),
+    photoMainActions: $("photoMainActions"),
     photoPlaceholder: $("photoPlaceholder"),
     photoLiveCanvas: $("photoLiveCanvas"),
     photoPreviewCanvas: $("photoPreviewCanvas"),
@@ -298,9 +328,13 @@
   const ZOOM_LEVELS = [1, 1.75, 2.5, 3.2];
   const HOLD_DELAY_MS = 450;
   const HOLD_MOVE_TOLERANCE_PX = 10;
-  const OVERLAY_GUARD_MS = 1500;
-  const OVERLAY_DISMISS_AFTER_MS = 400;
+  const ASPECT_MODE_KEY = "wdh_saturn_photo_aspect_v1";
+  const OVERLAY_GUARD_MS = 1000;
+  const OVERLAY_DISMISS_AFTER_MS = 300;
   const MAX_MEMORY_PHOTOS = 20;
+  const LIVE_PREVIEW_MAX_EDGE = 1280;
+  const CAPTURE_MAX_EDGE = 2560;
+  const JPEG_CAPTURE_QUALITY = 0.90;
 
   let toastTimer = null;
   let lastPhoto = null;
@@ -310,7 +344,19 @@
   let photoMediaStream = null;
   let photoHiddenVideoEl = null;
   let photoRafId = null;
+  let photoLoopPaused = false;
+  let photoSnapCanvas = null;
   let photoFacingMode = "environment";
+  let photoAspectMode = (() => {
+    try {
+      const saved = localStorage.getItem(ASPECT_MODE_KEY);
+      return saved === "original" ? "original" : "full";
+    } catch (_) {
+      return "full";
+    }
+  })();
+  let cachedLiveMeta = null;
+  let hudLastThumbUrl = "";
   let photoLivePreviewCode = "";
   let resumePhotoCamOnVisible = false;
   let isCapturingPhoto = false;
@@ -320,7 +366,7 @@
   let photoOverlayOpenedAtMs = 0;
   let photoOverlayAutoTimer = null;
   let photoOverlayHintTimer = null;
-  let pendingSyncAfterOverlay = null; // Promise sha256 opsional sebelum sync
+  let pendingSyncAfterOverlay = null; // Promise simpan DB + sha256 sebelum sync
   let pendingSyncCode = "";
 
   // State Kamera Live WebRTC (Mode VIDEO)
@@ -567,6 +613,196 @@
     memoryFallbackPhotos = memoryFallbackPhotos.filter((x) => x.code !== code);
   }
 
+  // ---------------- Helper V2 r1: HUD Sync, Meta Cache, Crop & Thumb ----------------
+  function refreshLiveMetaCache() {
+    const settings = window.WDHWatermark.getSettings();
+    const areaVal = getAreaValue();
+    const noteVal = getNoteValue();
+    const customPerson = getPersonInputValue();
+    const user = window.WDHSync.getUser();
+    const userName = user ? (user.displayName || user.email || "") : "";
+    cachedLiveMeta = {
+      settings,
+      areaVal,
+      noteVal,
+      areaText: formatAreaDisplay(areaVal, noteVal),
+      personName: customPerson || userName || "Petugas",
+      userName
+    };
+  }
+
+  function populateHudSelectOptions() {
+    if (el.hudSelectArea && el.selectArea) {
+      el.hudSelectArea.innerHTML = el.selectArea.innerHTML;
+      const optEmpty = el.hudSelectArea.querySelector('option[value=""]');
+      if (optEmpty) optEmpty.textContent = "Area: (Kosong)";
+    }
+    if (el.hudSelectNote && el.selectNote) {
+      el.hudSelectNote.innerHTML = el.selectNote.innerHTML;
+      const optEmpty = el.hudSelectNote.querySelector('option[value=""]');
+      if (optEmpty) optEmpty.textContent = "Ket: (Kosong)";
+    }
+  }
+
+  function syncHudMetaFromMain() {
+    if (el.hudSelectArea && el.selectArea) {
+      el.hudSelectArea.value = el.selectArea.value;
+    }
+    if (el.hudSelectNote && el.selectNote) {
+      el.hudSelectNote.value = el.selectNote.value;
+    }
+    if (el.hudCustomAreaInput && el.inputAreaCustom) {
+      el.hudCustomAreaInput.value = el.inputAreaCustom.value;
+    }
+    if (el.hudCustomNoteInput && el.inputNoteCustom) {
+      el.hudCustomNoteInput.value = el.inputNoteCustom.value;
+    }
+    refreshLiveMetaCache();
+  }
+
+  function updateHudAspectUI() {
+    const isFull = photoAspectMode === "full";
+    if (el.btnHudAspect) {
+      el.btnHudAspect.textContent = isFull ? "Penuh" : "Asli";
+      el.btnHudAspect.setAttribute("aria-label", isFull ? "Rasio pratinjau: Penuh. Ketuk untuk Asli." : "Rasio pratinjau: Asli. Ketuk untuk Penuh.");
+    }
+    const fs = el.photoStageCard.classList.contains("is-fullscreen");
+    el.photoStageCard.classList.toggle("is-aspect-full", fs && isFull);
+    el.photoStageCard.classList.toggle("is-aspect-original", fs && !isFull);
+  }
+
+  function setPhotoCamFullscreen(active) {
+    el.photoStageCard.classList.toggle("is-fullscreen", active);
+    document.body.classList.toggle("is-photo-cam-active", active);
+    if (el.camHudTop) el.camHudTop.hidden = !active;
+    if (el.camHudBottom) el.camHudBottom.hidden = !active;
+    if (el.photoMainActions) el.photoMainActions.hidden = active;
+    if (!active && el.hudCustomRow) {
+      el.hudCustomRow.hidden = true;
+      if (el.hudCustomAreaInput) el.hudCustomAreaInput.hidden = true;
+      if (el.hudCustomNoteInput) el.hudCustomNoteInput.hidden = true;
+    }
+    updateHudAspectUI();
+    if (active) {
+      syncHudMetaFromMain();
+      updateHudLastThumb();
+    }
+  }
+
+  function computePhotoCrop(vw, vh, viewW, viewH, aspectMode) {
+    if (aspectMode !== "full" || !viewW || !viewH || !vw || !vh) {
+      return { sx: 0, sy: 0, sw: vw, sh: vh };
+    }
+    const srcRatio = vw / vh;
+    const dstRatio = viewW / viewH;
+    const ratioDiff = Math.max(srcRatio / dstRatio, dstRatio / srcRatio);
+    let targetRatio = dstRatio;
+    if (ratioDiff > 2.2) {
+      // Cegah crop ekstrem bila kamera desktop landscape dipakai di jendela potret sempit
+      targetRatio = srcRatio > dstRatio ? srcRatio / 1.85 : srcRatio * 1.85;
+    }
+    if (srcRatio > targetRatio) {
+      const sw = Math.max(1, Math.round(vh * targetRatio));
+      const sx = Math.max(0, Math.round((vw - sw) / 2));
+      return { sx, sy: 0, sw, sh: vh };
+    }
+    const sh = Math.max(1, Math.round(vw / targetRatio));
+    const sy = Math.max(0, Math.round((vh - sh) / 2));
+    return { sx: 0, sy, sw: vw, sh };
+  }
+
+  function getLatestSharePhotoItem() {
+    if (lastPhoto && lastPhoto.blob) return lastPhoto;
+    if (recentItemsCache.length && recentItemsCache[0] && recentItemsCache[0].blob) {
+      return recentItemsCache[0];
+    }
+    return null;
+  }
+
+  function updateSharePhotoWaVisibility() {
+    if (!el.btnSharePhotoWa) return;
+    el.btnSharePhotoWa.hidden = !getLatestSharePhotoItem();
+  }
+
+  function updateHudLastThumb(overrideBlob = null) {
+    if (!el.hudLastThumbImg || !el.hudLastThumbIcon) return;
+    const latest = overrideBlob ? { blob: overrideBlob } : getLatestSharePhotoItem();
+    if (hudLastThumbUrl) {
+      try { URL.revokeObjectURL(hudLastThumbUrl); } catch (_) {}
+      hudLastThumbUrl = "";
+    }
+    if (latest && latest.blob) {
+      hudLastThumbUrl = URL.createObjectURL(latest.blob);
+      el.hudLastThumbImg.src = hudLastThumbUrl;
+      el.hudLastThumbImg.hidden = false;
+      el.hudLastThumbIcon.hidden = true;
+    } else {
+      el.hudLastThumbImg.removeAttribute("src");
+      el.hudLastThumbImg.hidden = true;
+      el.hudLastThumbIcon.hidden = false;
+    }
+  }
+
+  function schedulePhotoLoop() {
+    if (!photoHiddenVideoEl || !photoMediaStream || photoLoopPaused) return;
+    if (photoRafId) cancelAnimationFrame(photoRafId);
+    photoRafId = requestAnimationFrame(drawPhotoLoopStep);
+  }
+
+  function drawPhotoLoopStep() {
+    photoRafId = null;
+    if (!photoHiddenVideoEl || !photoMediaStream || photoLoopPaused) return;
+    const vw = photoHiddenVideoEl.videoWidth || 1280;
+    const vh = photoHiddenVideoEl.videoHeight || 720;
+    const vp = el.photoStageViewport;
+    const viewW = vp ? vp.clientWidth : el.photoLiveCanvas.clientWidth;
+    const viewH = vp ? vp.clientHeight : el.photoLiveCanvas.clientHeight;
+    const crop = computePhotoCrop(vw, vh, viewW, viewH, photoAspectMode);
+
+    const previewRatio = Math.min(1, LIVE_PREVIEW_MAX_EDGE / Math.max(crop.sw, crop.sh));
+    const pw = Math.max(1, Math.round(crop.sw * previewRatio));
+    const ph = Math.max(1, Math.round(crop.sh * previewRatio));
+    if (el.photoLiveCanvas.width !== pw || el.photoLiveCanvas.height !== ph) {
+      el.photoLiveCanvas.width = pw;
+      el.photoLiveCanvas.height = ph;
+    }
+
+    const ctx = el.photoLiveCanvas.getContext("2d");
+    ctx.save();
+    if (photoFacingMode === "user") {
+      ctx.translate(pw, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(photoHiddenVideoEl, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, pw, ph);
+    ctx.restore();
+
+    if (!cachedLiveMeta) refreshLiveMetaCache();
+    const lm = cachedLiveMeta;
+    const s = lm.settings;
+
+    window.WDHWatermark.draw(ctx, pw, ph, {
+      template: LOCKED_TEMPLATE,
+      panelAlpha: s.panelAlpha,
+      cardScale: s.cardScale,
+      headerTitle: s.headerTitle,
+      area: lm.areaVal,
+      note: lm.noteVal,
+      areaText: lm.areaText,
+      personName: lm.personName,
+      userName: lm.userName,
+      address: s.customAddress,
+      coords: s.customCoords,
+      showAddress: s.showAddress,
+      showCoords: s.showCoords,
+      verifyCode: photoLivePreviewCode,
+      now: new Date(),
+      includeSeconds: false,
+      isSynced: false,
+      isLivePreview: true
+    });
+    photoRafId = requestAnimationFrame(drawPhotoLoopStep);
+  }
+
   // ---------------- Inisialisasi URL Params ----------------
   function applyUrlParams() {
     const params = new URLSearchParams(window.location.search);
@@ -594,6 +830,9 @@
       el.btnBackMain.hidden = false;
       el.btnBackMain.href = from === "lapor" ? "../monitoring-cs-inkes/lapor.html" : "../monitoring-cs-inkes/";
     }
+    populateHudSelectOptions();
+    syncHudMetaFromMain();
+
     const mode = params.get("mode");
     if (mode === "video") switchTab("video");
     else if (mode === "history") switchTab("history");
@@ -648,7 +887,9 @@
     photoOverlayUrl = URL.createObjectURL(blob);
     el.photoOverlayImg.src = photoOverlayUrl;
     el.photoOverlayCode.textContent = code || "WDH-";
-    el.photoOverlayHint.textContent = savedToDb ? "Tersimpan lokal • Tahan…" : "Tersimpan sementara (memori)";
+    el.photoOverlayHint.textContent = savedToDb === null
+      ? "Menyimpan lokal…"
+      : (savedToDb ? "Tersimpan lokal" : "Tersimpan sementara (memori)");
 
     // Restart progress bar 1,5 detik
     el.photoOverlayFill.classList.remove("is-running");
@@ -719,8 +960,12 @@
       photoOverlayUrl = "";
     }
     isCapturingPhoto = false;
+    photoLoopPaused = false;
     el.btnSnapPhoto.disabled = false;
     el.btnTakePhoto.disabled = false;
+    if (photoHiddenVideoEl && photoMediaStream) {
+      schedulePhotoLoop();
+    }
     // Sinkronisasi metadata & hash ke Firestore dimulai setelah overlay guard tertutup
     runDeferredSyncAfterOverlay();
     return true;
@@ -763,7 +1008,9 @@
       verifyCode: code,
       now,
       includeSeconds: false,
-      isSynced: false
+      isSynced: false,
+      isLivePreview: false,
+      freshLuma: true
     });
 
     if (!fromLiveCamera) {
@@ -772,12 +1019,14 @@
       el.photoPreviewCanvas.hidden = false;
     }
 
-    const blob = await canvasToJpegBlob(canvas, 0.92);
+    const blob = await canvasToJpegBlob(canvas, JPEG_CAPTURE_QUALITY);
     if (!blob) {
       toast("Gagal membuat file gambar JPEG.");
       isCapturingPhoto = false;
+      photoLoopPaused = false;
       el.btnSnapPhoto.disabled = false;
       el.btnTakePhoto.disabled = false;
+      if (photoHiddenVideoEl && photoMediaStream) schedulePhotoLoop();
       return;
     }
 
@@ -803,7 +1052,21 @@
     };
 
     lastPhoto = { blob, fileName, code, record: localRecordFallback };
-    el.btnSharePhotoWa.hidden = false;
+    updateSharePhotoWaVisibility();
+    updateHudLastThumb(blob);
+
+    // Tampilkan overlay guard 1,0 detik segera tanpa menunggu penulisan IndexedDB
+    if (!fromLiveCamera) {
+      triggerShutterFlash();
+      if (navigator.vibrate) {
+        try { navigator.vibrate(20); } catch (_) {}
+      }
+    }
+    showPhotoResultOverlay(blob, code, null);
+
+    if (fromLiveCamera) {
+      photoLivePreviewCode = window.WDHWatermark.generateVerifyCode(new Date());
+    }
 
     const photoEntry = {
       code,
@@ -821,38 +1084,44 @@
       capturedWib: wib.fullWib
     };
 
-    // Simpan ke IndexedDB tanpa memicu popup unduhan browser
-    let savedQueueDb = false;
-    try {
-      const rec = await window.WDHOfflineDB.saveRecord(localRecordFallback);
-      lastPhoto.record = rec;
-      savedQueueDb = true;
-    } catch (dbErr) {
-      console.warn("Gagal simpan antrean IndexedDB:", dbErr);
-    }
+    // Simpan antrean & foto terbaru secara paralel di latar belakang
+    const dbAndShaJob = (async () => {
+      const [queueRes, photoRes] = await Promise.allSettled([
+        window.WDHOfflineDB.saveRecord(localRecordFallback),
+        typeof window.WDHOfflineDB.saveRecentPhoto === "function"
+          ? window.WDHOfflineDB.saveRecentPhoto(photoEntry)
+          : Promise.reject(new Error("saveRecentPhoto unavailable"))
+      ]);
 
-    let savedPhotoDb = false;
-    try {
-      if (typeof window.WDHOfflineDB.saveRecentPhoto === "function") {
-        await window.WDHOfflineDB.saveRecentPhoto(photoEntry);
-        savedPhotoDb = true;
+      let savedQueueDb = false;
+      if (queueRes.status === "fulfilled") {
+        savedQueueDb = true;
+        if (lastPhoto && lastPhoto.code === code) lastPhoto.record = queueRes.value;
+      } else {
+        console.warn("Gagal simpan antrean IndexedDB:", queueRes.reason);
       }
-    } catch (photoDbErr) {
-      console.warn("Gagal simpan Foto Terbaru IndexedDB (pakai fallback memori):", photoDbErr);
-    }
-    if (!savedPhotoDb) {
-      addMemoryFallbackPhoto(photoEntry);
-    }
 
-    // Tampilkan overlay guard 1,5 detik segera (tahan double-tap)
-    triggerShutterFlash();
-    if (navigator.vibrate) {
-      try { navigator.vibrate(20); } catch (_) {}
-    }
-    showPhotoResultOverlay(blob, code, savedQueueDb && savedPhotoDb);
+      let savedPhotoDb = false;
+      if (photoRes.status === "fulfilled") {
+        savedPhotoDb = true;
+      } else {
+        console.warn("Gagal simpan Foto Terbaru IndexedDB (pakai fallback memori):", photoRes.reason);
+        addMemoryFallbackPhoto(photoEntry);
+      }
 
-    // Hitung hash SHA-256 secara asinkron tanpa mengganggu kinerja kamera
-    const shaJob = (async () => {
+      if (!el.photoResultOverlay.hidden && el.photoOverlayCode.textContent === code) {
+        el.photoOverlayHint.textContent = (savedQueueDb && savedPhotoDb)
+          ? "Tersimpan lokal"
+          : "Tersimpan sementara (memori)";
+      }
+
+      refreshRecentPhotos().catch(() => {});
+      refreshStatusAndHistory().catch(() => {});
+
+      if (!savedQueueDb || !savedPhotoDb) {
+        toast("IndexedDB terbatas — foto tetap aman di memori sesi ini.", 3200);
+      }
+
       try {
         const hash = await window.WDHSync.computeSha256(blob);
         if (hash && savedQueueDb) {
@@ -864,27 +1133,16 @@
       } catch (_) {}
     })();
 
-    pendingSyncAfterOverlay = shaJob;
+    pendingSyncAfterOverlay = dbAndShaJob;
     pendingSyncCode = code;
-
-    if (fromLiveCamera) {
-      photoLivePreviewCode = window.WDHWatermark.generateVerifyCode(new Date());
-    }
-
-    // Perbarui strip Foto Terbaru & indikator antrean di latar belakang
-    refreshRecentPhotos().catch(() => {});
-    refreshStatusAndHistory().catch(() => {});
-
-    if (!savedQueueDb || !savedPhotoDb) {
-      toast("IndexedDB terbatas — foto tetap aman di memori sesi ini.", 3200);
-    }
   }
 
-  // ---------------- Mode FOTO: Kamera Live WebRTC (Utama) ----------------
-  async function startPhotoCameraStream(silentOnFail = false) {
+  // ---------------- Mode FOTO: Kamera Live WebRTC (Utama, Fullscreen V2 r1) ----------------
+  async function startPhotoCameraStream(silentOnFail = false, keepFullscreen = false) {
     stopCameraStream();
-    stopPhotoCameraStream(false);
+    stopPhotoCameraStream(false, keepFullscreen);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (keepFullscreen) setPhotoCamFullscreen(false);
       if (!silentOnFail) toast("Kamera live tidak didukung — gunakan tombol Kamera HP.");
       return false;
     }
@@ -904,6 +1162,7 @@
           audio: false
         });
       } catch (err) {
+        if (keepFullscreen) setPhotoCamFullscreen(false);
         if (!silentOnFail) toast("Kamera live ditolak (" + (err.message || err) + ") — gunakan Kamera HP.");
         return false;
       }
@@ -919,72 +1178,25 @@
     try {
       await photoHiddenVideoEl.play();
     } catch (err) {
-      stopPhotoCameraStream(false);
+      stopPhotoCameraStream(false, false);
       if (!silentOnFail) toast("Gagal menyalakan pratinjau kamera live.");
       return false;
     }
 
     photoLivePreviewCode = window.WDHWatermark.generateVerifyCode(new Date());
+    photoLoopPaused = false;
     el.photoPlaceholder.hidden = true;
     el.photoPreviewCanvas.hidden = true;
     el.photoLiveCanvas.hidden = false;
-    el.btnStartPhotoCam.hidden = true;
-    el.btnSnapPhoto.hidden = false;
     el.btnSnapPhoto.disabled = false;
-    el.btnSwitchPhotoFacing.hidden = false;
-    el.btnStopPhotoCam.hidden = false;
-
-    const drawPhotoLoop = () => {
-      if (!photoHiddenVideoEl || !photoMediaStream) return;
-      const vw = photoHiddenVideoEl.videoWidth || 1280;
-      const vh = photoHiddenVideoEl.videoHeight || 720;
-      if (el.photoLiveCanvas.width !== vw || el.photoLiveCanvas.height !== vh) {
-        el.photoLiveCanvas.width = vw;
-        el.photoLiveCanvas.height = vh;
-      }
-      const ctx = el.photoLiveCanvas.getContext("2d");
-      ctx.save();
-      if (photoFacingMode === "user") {
-        ctx.translate(vw, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(photoHiddenVideoEl, 0, 0, vw, vh);
-      ctx.restore();
-
-      const settings = window.WDHWatermark.getSettings();
-      const areaVal = getAreaValue();
-      const noteVal = getNoteValue();
-      const customPerson = getPersonInputValue();
-      const user = window.WDHSync.getUser();
-      const activePersonName = customPerson || (user ? (user.displayName || user.email || "") : "") || "Petugas";
-
-      window.WDHWatermark.draw(ctx, vw, vh, {
-        template: LOCKED_TEMPLATE,
-        panelAlpha: settings.panelAlpha,
-        cardScale: settings.cardScale,
-        headerTitle: settings.headerTitle,
-        area: areaVal,
-        note: noteVal,
-        areaText: formatAreaDisplay(areaVal, noteVal),
-        personName: activePersonName,
-        userName: user ? (user.displayName || user.email || "") : "",
-        address: settings.customAddress,
-        coords: settings.customCoords,
-        showAddress: settings.showAddress,
-        showCoords: settings.showCoords,
-        verifyCode: photoLivePreviewCode,
-        now: new Date(),
-        includeSeconds: false,
-        isSynced: false
-      });
-      photoRafId = requestAnimationFrame(drawPhotoLoop);
-    };
-    drawPhotoLoop();
+    setPhotoCamFullscreen(true);
+    schedulePhotoLoop();
     return true;
   }
 
-  function stopPhotoCameraStream(clearResumeFlag = true) {
+  function stopPhotoCameraStream(clearResumeFlag = true, keepFullscreen = false) {
     if (clearResumeFlag) resumePhotoCamOnVisible = false;
+    photoLoopPaused = false;
     if (photoRafId) {
       cancelAnimationFrame(photoRafId);
       photoRafId = null;
@@ -997,13 +1209,12 @@
       photoHiddenVideoEl.srcObject = null;
       photoHiddenVideoEl = null;
     }
-    el.btnSnapPhoto.hidden = true;
-    el.btnSwitchPhotoFacing.hidden = true;
-    el.btnStopPhotoCam.hidden = true;
-    el.btnStartPhotoCam.hidden = false;
-    el.photoLiveCanvas.hidden = true;
-    if (el.photoPreviewCanvas.hidden) {
-      el.photoPlaceholder.hidden = false;
+    if (!keepFullscreen) {
+      setPhotoCamFullscreen(false);
+      el.photoLiveCanvas.hidden = true;
+      if (el.photoPreviewCanvas.hidden) {
+        el.photoPlaceholder.hidden = false;
+      }
     }
   }
 
@@ -1011,36 +1222,55 @@
     if (!photoHiddenVideoEl || !photoMediaStream) return;
     if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
     isCapturingPhoto = true;
+    photoLoopPaused = true;
+    if (photoRafId) {
+      cancelAnimationFrame(photoRafId);
+      photoRafId = null;
+    }
     el.btnSnapPhoto.disabled = true;
     el.btnTakePhoto.disabled = true;
+
+    // Umpan balik instan (kilat + getar langsung saat tombol disentuh)
+    triggerShutterFlash();
+    if (navigator.vibrate) {
+      try { navigator.vibrate(20); } catch (_) {}
+    }
 
     try {
       const vw = photoHiddenVideoEl.videoWidth || el.photoLiveCanvas.width || 1280;
       const vh = photoHiddenVideoEl.videoHeight || el.photoLiveCanvas.height || 720;
-      const maxEdge = 2560;
-      const ratio = Math.min(1, maxEdge / Math.max(vw, vh));
-      const outW = Math.max(1, Math.round(vw * ratio));
-      const outH = Math.max(1, Math.round(vh * ratio));
+      const vp = el.photoStageViewport;
+      const viewW = vp ? vp.clientWidth : el.photoLiveCanvas.clientWidth;
+      const viewH = vp ? vp.clientHeight : el.photoLiveCanvas.clientHeight;
+      const crop = computePhotoCrop(vw, vh, viewW, viewH, photoAspectMode);
 
-      const snapCanvas = document.createElement("canvas");
-      snapCanvas.width = outW;
-      snapCanvas.height = outH;
-      const sctx = snapCanvas.getContext("2d");
+      const ratio = Math.min(1, CAPTURE_MAX_EDGE / Math.max(crop.sw, crop.sh));
+      const outW = Math.max(1, Math.round(crop.sw * ratio));
+      const outH = Math.max(1, Math.round(crop.sh * ratio));
+
+      if (!photoSnapCanvas) photoSnapCanvas = document.createElement("canvas");
+      if (photoSnapCanvas.width !== outW || photoSnapCanvas.height !== outH) {
+        photoSnapCanvas.width = outW;
+        photoSnapCanvas.height = outH;
+      }
+      const sctx = photoSnapCanvas.getContext("2d");
       sctx.save();
       if (photoFacingMode === "user") {
         sctx.translate(outW, 0);
         sctx.scale(-1, 1);
       }
-      sctx.drawImage(photoHiddenVideoEl, 0, 0, outW, outH);
+      sctx.drawImage(photoHiddenVideoEl, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, outW, outH);
       sctx.restore();
 
       const now = new Date();
       const code = window.WDHWatermark.generateVerifyCode(now);
-      await finalizeCapturedPhoto(snapCanvas, now, code, true);
+      await finalizeCapturedPhoto(photoSnapCanvas, now, code, true);
     } catch (err) {
       isCapturingPhoto = false;
+      photoLoopPaused = false;
       el.btnSnapPhoto.disabled = false;
       el.btnTakePhoto.disabled = false;
+      if (photoHiddenVideoEl && photoMediaStream) schedulePhotoLoop();
       toast("Gagal menjepret foto: " + (err.message || err));
     }
   }
@@ -1060,6 +1290,7 @@
   // ---------------- Mode FOTO Fallback: Kamera Bawaan HP ----------------
   async function loadPhotoFile(file) {
     if (!file || isCapturingPhoto) return;
+    if (photoMediaStream) stopPhotoCameraStream(true, false);
     isCapturingPhoto = true;
     el.btnTakePhoto.disabled = true;
     el.btnSnapPhoto.disabled = true;
@@ -1604,7 +1835,7 @@
       lastPhoto = null;
       el.photoPreviewCanvas.hidden = true;
       if (!photoMediaStream) el.photoPlaceholder.hidden = false;
-      el.btnSharePhotoWa.hidden = true;
+      updateSharePhotoWaVisibility();
     }
 
     exitRecentSelectMode();
@@ -1657,6 +1888,8 @@
     el.recentPhotosGrid.innerHTML = "";
     el.recentPhotosCount.textContent = String(recentItemsCache.length);
     el.recentPhotosEmpty.hidden = recentItemsCache.length > 0;
+    updateSharePhotoWaVisibility();
+    updateHudLastThumb();
 
     for (const item of recentItemsCache) {
       const objUrl = URL.createObjectURL(item.blob);
@@ -1811,7 +2044,7 @@
       lastPhoto = null;
       el.photoPreviewCanvas.hidden = true;
       if (!photoMediaStream) el.photoPlaceholder.hidden = false;
-      el.btnSharePhotoWa.hidden = true;
+      updateSharePhotoWaVisibility();
     }
     closeLightbox();
     await refreshRecentPhotos();
@@ -1844,6 +2077,7 @@
       window.WDHWatermark.applySettings(activeSettingsSnapshot);
     }
     el.settingsModal.hidden = true;
+    refreshLiveMetaCache();
   }
 
   async function saveSettings() {
@@ -1860,6 +2094,7 @@
     };
     window.WDHWatermark.applySettings(patch);
     await window.WDHWatermark.ensureCustomTopLogoLoaded();
+    refreshLiveMetaCache();
     el.settingsModal.hidden = true;
     toast("Pengaturan watermark disimpan.");
   }
@@ -1927,16 +2162,18 @@
         if (val) localStorage.setItem(PERSON_STORAGE_KEY, val);
         else localStorage.removeItem(PERSON_STORAGE_KEY);
       } catch (_) {}
+      refreshLiveMetaCache();
       refreshStatusAndHistory();
     };
     el.inputPersonName.addEventListener("input", syncPersonInput);
     el.inputPersonName.addEventListener("change", syncPersonInput);
 
-    // Dropdown Area / Lokasi
+    // Dropdown Area / Lokasi (sinkron dua arah dengan HUD kamera)
     const saveAreaSelection = () => {
       const isCustom = el.selectArea.value === "__custom__";
       el.inputAreaCustom.hidden = !isCustom;
       try { localStorage.setItem(window.WDHWatermark.KEYS.customArea, getAreaValue()); } catch (_) {}
+      syncHudMetaFromMain();
     };
     el.selectArea.addEventListener("change", () => {
       saveAreaSelection();
@@ -1944,11 +2181,12 @@
     });
     el.inputAreaCustom.addEventListener("input", saveAreaSelection);
 
-    // Dropdown Keterangan Opsional
+    // Dropdown Keterangan Opsional (sinkron dua arah dengan HUD kamera)
     const saveNoteSelection = () => {
       const isCustom = el.selectNote.value === "__custom__";
       el.inputNoteCustom.hidden = !isCustom;
       try { localStorage.setItem(NOTE_STORAGE_KEY, getNoteValue()); } catch (_) {}
+      syncHudMetaFromMain();
     };
     el.selectNote.addEventListener("change", () => {
       saveNoteSelection();
@@ -1956,14 +2194,101 @@
     });
     el.inputNoteCustom.addEventListener("input", saveNoteSelection);
 
+    // HUD Kamera Live (V2 r1)
+    const openHudCustomField = (kind) => {
+      if (!el.hudCustomRow) return;
+      el.hudCustomRow.hidden = false;
+      el.hudCustomAreaInput.hidden = kind !== "area";
+      el.hudCustomNoteInput.hidden = kind !== "note";
+      if (kind === "area") {
+        el.hudCustomAreaInput.value = el.inputAreaCustom.value;
+        el.hudCustomAreaInput.focus();
+      } else {
+        el.hudCustomNoteInput.value = el.inputNoteCustom.value;
+        el.hudCustomNoteInput.focus();
+      }
+    };
+    const closeHudCustomField = () => {
+      if (!el.hudCustomRow) return;
+      el.hudCustomRow.hidden = true;
+      el.hudCustomAreaInput.hidden = true;
+      el.hudCustomNoteInput.hidden = true;
+    };
+    if (el.hudSelectArea) {
+      el.hudSelectArea.addEventListener("change", () => {
+        el.selectArea.value = el.hudSelectArea.value;
+        saveAreaSelection();
+        if (el.selectArea.value === "__custom__") openHudCustomField("area");
+        else closeHudCustomField();
+      });
+    }
+    if (el.hudCustomAreaInput) {
+      el.hudCustomAreaInput.addEventListener("input", () => {
+        el.inputAreaCustom.value = el.hudCustomAreaInput.value;
+        try { localStorage.setItem(window.WDHWatermark.KEYS.customArea, getAreaValue()); } catch (_) {}
+        refreshLiveMetaCache();
+      });
+      el.hudCustomAreaInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); closeHudCustomField(); }
+      });
+    }
+    if (el.hudSelectNote) {
+      el.hudSelectNote.addEventListener("change", () => {
+        el.selectNote.value = el.hudSelectNote.value;
+        saveNoteSelection();
+        if (el.selectNote.value === "__custom__") openHudCustomField("note");
+        else closeHudCustomField();
+      });
+    }
+    if (el.hudCustomNoteInput) {
+      el.hudCustomNoteInput.addEventListener("input", () => {
+        el.inputNoteCustom.value = el.hudCustomNoteInput.value;
+        try { localStorage.setItem(NOTE_STORAGE_KEY, getNoteValue()); } catch (_) {}
+        refreshLiveMetaCache();
+      });
+      el.hudCustomNoteInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); closeHudCustomField(); }
+      });
+    }
+    if (el.btnHudCustomDone) {
+      el.btnHudCustomDone.addEventListener("click", closeHudCustomField);
+    }
+    if (el.btnHudAspect) {
+      el.btnHudAspect.addEventListener("click", () => {
+        photoAspectMode = photoAspectMode === "full" ? "original" : "full";
+        try { localStorage.setItem(ASPECT_MODE_KEY, photoAspectMode); } catch (_) {}
+        updateHudAspectUI();
+        toast(photoAspectMode === "full" ? "Pratinjau: Penuh" : "Pratinjau: Asli (sensor penuh)", 1400);
+      });
+    }
+    if (el.btnHudSettings) {
+      el.btnHudSettings.addEventListener("click", openSettings);
+    }
+    if (el.btnHudNativeCam) {
+      el.btnHudNativeCam.addEventListener("click", () => {
+        if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
+        el.nativeCameraInput.click();
+      });
+    }
+    if (el.btnHudLastThumb) {
+      el.btnHudLastThumb.addEventListener("click", () => {
+        const latest = getLatestSharePhotoItem();
+        if (!latest || !latest.blob) {
+          toast("Belum ada foto yang diambil.", 1500);
+          return;
+        }
+        openLightbox(latest);
+      });
+    }
+
     // Foto: Kamera Live WebRTC (Utama) + Overlay Guard + Fallback Kamera HP
-    el.btnStartPhotoCam.addEventListener("click", () => startPhotoCameraStream(false));
+    el.btnStartPhotoCam.addEventListener("click", () => startPhotoCameraStream(false, false));
     el.btnSnapPhoto.addEventListener("click", () => captureLivePhoto());
     el.btnSwitchPhotoFacing.addEventListener("click", () => {
       photoFacingMode = photoFacingMode === "environment" ? "user" : "environment";
-      startPhotoCameraStream(false);
+      startPhotoCameraStream(false, true);
     });
-    el.btnStopPhotoCam.addEventListener("click", () => stopPhotoCameraStream(true));
+    el.btnStopPhotoCam.addEventListener("click", () => stopPhotoCameraStream(true, false));
     el.photoResultOverlay.addEventListener("click", () => dismissPhotoOverlay(false));
 
     el.btnTakePhoto.addEventListener("click", () => {
@@ -1976,11 +2301,12 @@
       if (f) loadPhotoFile(f);
     });
     el.btnSharePhotoWa.addEventListener("click", () => {
-      if (!lastPhoto) return;
+      const target = getLatestSharePhotoItem();
+      if (!target || !target.blob) return;
       shareMediaToWhatsApp([{
-        blob: lastPhoto.blob,
-        fileName: lastPhoto.fileName,
-        mimeType: "image/jpeg"
+        blob: target.blob,
+        fileName: target.fileName || `${target.code || "foto"}.jpg`,
+        mimeType: target.mimeType || "image/jpeg"
       }]);
     });
 
@@ -2185,7 +2511,7 @@
       if (!isRecording) stopCameraStream();
     });
 
-    window.WDHSync.onChange(() => refreshStatusAndHistory());
+    window.WDHSync.onChange(() => { refreshLiveMetaCache(); refreshStatusAndHistory(); });
     window.addEventListener("pageshow", () => {
       window.WDHWatermark.ensureCustomTopLogoLoaded();
       refreshRecentPhotos();
@@ -2195,10 +2521,12 @@
     window.addEventListener("storage", (ev) => {
       if (ev.key === PERSON_STORAGE_KEY && document.activeElement !== el.inputPersonName) {
         el.inputPersonName.value = (localStorage.getItem(PERSON_STORAGE_KEY) || "").trim();
+        refreshLiveMetaCache();
         refreshStatusAndHistory();
       }
       if (ev.key === window.WDHWatermark.KEYS.customArea && document.activeElement !== el.inputAreaCustom) {
         setAreaValue(localStorage.getItem(window.WDHWatermark.KEYS.customArea) || "");
+        syncHudMetaFromMain();
       }
     });
   }
@@ -2254,6 +2582,16 @@
       closeLightbox();
       return;
     }
+    if (el.hudCustomRow && !el.hudCustomRow.hidden) {
+      el.hudCustomRow.hidden = true;
+      el.hudCustomAreaInput.hidden = true;
+      el.hudCustomNoteInput.hidden = true;
+      return;
+    }
+    if (photoMediaStream) {
+      stopPhotoCameraStream(true, false);
+      return;
+    }
     if (isRecentSelectMode) {
       exitRecentSelectMode();
       return;
@@ -2305,7 +2643,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261227-1-r10").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261227-2-r1").catch(() => {});
     });
   }
 

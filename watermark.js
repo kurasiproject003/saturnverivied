@@ -1,6 +1,9 @@
 /**
  * watermark.js — Triple Template Renderer (Identik untuk FOTO & VIDEO)
- * Versi: v20261227-68-r10 (V1-r10 — Logo InKes Default Bawaan + Skala Tengah Proporsional)
+ * Versi: v20261227-68-v2r1 (V2-r1 — Throttle Luma Live Preview + Fresh Luma Capture)
+ * Pembaruan V2 r1 (v20261227-68-v2r1):
+ *  - getSceneLuma() mendukung meta.isLivePreview (cache TTL 450ms untuk live preview mulus)
+ *    dan meta.freshLuma (sampling segar setiap jepretan foto agar kontras watermark akurat).
  * Pembaruan V1 r10 (v20261227-68-r10):
  *  - Logo InKes bawaan (`./logo-INKES.webp` + fallback tertanam data URL WebP transparan)
  *    otomatis tampil di atas judul laporan kiri bawah tanpa unggah file manual.
@@ -407,18 +410,21 @@
     return Math.min(maxAlpha, Math.max(0, 1 - (targetCeil / effLuma)));
   }
 
-  function getSceneLuma(ctx, width, height, m) {
+  function getSceneLuma(ctx, width, height, m, opts) {
     var now = Date.now();
     var sameSize = (_lumaCache.w === width && _lumaCache.h === height);
     var dt = now - _lumaCache.ts;
-    if (sameSize && dt >= 0 && dt < 75) return _lumaCache;
+    var isLivePreview = Boolean(opts && opts.isLivePreview);
+    var freshLuma = Boolean(opts && opts.freshLuma);
+    var cacheTtl = freshLuma ? 0 : (isLivePreview ? 450 : 75);
+    if (cacheTtl > 0 && sameSize && dt >= 0 && dt < cacheTtl) return _lumaCache;
 
     var hdrArr = sampleGridLuma(ctx, m.cardX, m.cardY, m.cardW, m.headerH, 1, 1) || [0.55];
     var gridArr = sampleGridLuma(ctx, m.cardX, m.bodyY, m.cardW, m.bodyH, 4, 2) || [0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 0.55];
     var trArr = sampleGridLuma(ctx, width * 0.58, 0, width * 0.42, Math.max(40, height * 0.085), 1, 1) || [0.40];
     var edgeArr = sampleGridLuma(ctx, Math.max(0, width - 72), height * 0.14, 72, height * 0.58, 1, 1) || [0.40];
 
-    var isLive = sameSize && dt >= 0 && dt < 450;
+    var isLive = !freshLuma && sameSize && dt >= 0 && dt < (isLivePreview ? 1200 : 450);
     function smoothVal(oldV, newV) {
       if (!isLive || Math.abs(newV - oldV) > 0.20) return newV;
       return oldV + (newV - oldV) * 0.45;
@@ -2524,7 +2530,7 @@
     };
 
     var metrics = computeCardMetrics(ctx, width, height, u, resolvedMeta, tplName);
-    var sceneLuma = getSceneLuma(ctx, width, height, metrics);
+    var sceneLuma = getSceneLuma(ctx, width, height, metrics, meta);
 
     drawCornerAndEdge(ctx, width, height, u, resolvedMeta.kodeAsli, tplName, sceneLuma, logos);
 
