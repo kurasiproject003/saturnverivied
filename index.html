@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261227-1-r10" />
+  <link rel="stylesheet" href="./style.css?v=20261227-2-r1" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="Saturn Verified" />
       <div>
         <h1 class="brand-title">Saturn Verified Offline</h1>
-        <span class="brand-sub">V1 r10 • Kamera Live &amp; Share WA</span>
+        <span class="brand-sub">V2 r1 • Kamera Live &amp; Share WA</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -120,43 +120,95 @@
       <input type="file" id="nativeCameraInput" accept="image/*" capture="environment" hidden />
 
       <div class="stage-card" id="photoStageCard">
-        <div class="stage-placeholder" id="photoPlaceholder">
-          <strong>Kamera Live Watermark Siap</strong>
-          Tekan <em>Aktifkan Kamera</em> untuk jepret cepat ber-watermark Saturn Verified tanpa layar konfirmasi (✓) dan tanpa popup unduhan — hasil langsung masuk ke Foto Terbaru.
+        <!-- Top HUD kamera live layar penuh (di luar area watermark Saturn verified) -->
+        <div class="cam-hud-top" id="camHudTop" hidden>
+          <div class="cam-hud-row">
+            <button type="button" class="cam-hud-icon-btn" id="btnStopPhotoCam" aria-label="Tutup Kamera" title="Tutup Kamera">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+            <button type="button" class="cam-hud-aspect" id="btnHudAspect" aria-label="Ubah rasio pratinjau">Penuh</button>
+            <div class="cam-hud-right">
+              <button type="button" class="cam-hud-icon-btn" id="btnHudNativeCam" aria-label="Buka Kamera HP" title="Kamera HP">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+              </button>
+              <button type="button" class="cam-hud-icon-btn" id="btnHudSettings" aria-label="Pengaturan Watermark" title="Pengaturan">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="cam-hud-chips" aria-label="Pilihan cepat area dan keterangan">
+            <select class="cam-hud-chip-select" id="hudSelectArea" aria-label="Area atau Lokasi"></select>
+            <select class="cam-hud-chip-select" id="hudSelectNote" aria-label="Keterangan"></select>
+          </div>
+          <div class="cam-hud-custom-row" id="hudCustomRow" hidden>
+            <input type="text" id="hudCustomAreaInput" maxlength="60" placeholder="Ketik area lainnya…" autocomplete="off" hidden />
+            <input type="text" id="hudCustomNoteInput" maxlength="60" placeholder="Ketik keterangan lainnya…" autocomplete="off" hidden />
+            <button type="button" class="btn-bare is-gold cam-hud-custom-done" id="btnHudCustomDone">OK</button>
+          </div>
         </div>
-        <canvas id="photoLiveCanvas" hidden></canvas>
-        <canvas id="photoPreviewCanvas" hidden></canvas>
-        <div class="shutter-flash" id="photoShutterFlash" hidden aria-hidden="true"></div>
 
-        <!-- Overlay Guard hasil foto (tahan double-tap 1,5 detik; tap-to-dismiss aktif setelah 400ms) -->
-        <div class="capture-overlay" id="photoResultOverlay" hidden role="status" aria-live="polite">
-          <img id="photoOverlayImg" alt="Hasil foto ber-watermark" />
-          <div class="capture-overlay-bar">
-            <div class="capture-overlay-meta">
-              <strong id="photoOverlayCode">WDH-</strong>
-              <span id="photoOverlayHint">Menyimpan lokal…</span>
+        <!-- Viewport pratinjau penuh (edge-to-edge, tidak menutupi watermark) -->
+        <div class="photo-stage-viewport" id="photoStageViewport">
+          <div class="stage-placeholder" id="photoPlaceholder">
+            <strong>Kamera Live Watermark Siap</strong>
+            Tekan <em>Aktifkan Kamera</em> untuk jepret cepat ber-watermark Saturn Verified tanpa layar konfirmasi (✓) dan tanpa popup unduhan — hasil langsung masuk ke Foto Terbaru.
+          </div>
+          <canvas id="photoLiveCanvas" hidden></canvas>
+          <canvas id="photoPreviewCanvas" hidden></canvas>
+          <div class="shutter-flash" id="photoShutterFlash" hidden aria-hidden="true"></div>
+
+          <!-- Overlay Guard hasil foto (tahan double-tap 1,0 detik; tap-to-dismiss aktif setelah 300ms) -->
+          <div class="capture-overlay" id="photoResultOverlay" hidden role="status" aria-live="polite">
+            <img id="photoOverlayImg" alt="Hasil foto ber-watermark" />
+            <div class="capture-overlay-bar">
+              <div class="capture-overlay-meta">
+                <strong id="photoOverlayCode">WDH-</strong>
+                <span id="photoOverlayHint">Menyimpan lokal…</span>
+              </div>
+              <div class="capture-overlay-progress" aria-hidden="true">
+                <div class="capture-overlay-fill" id="photoOverlayFill"></div>
+              </div>
             </div>
-            <div class="capture-overlay-progress" aria-hidden="true">
-              <div class="capture-overlay-fill" id="photoOverlayFill"></div>
-            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Shutter Dock kamera live (bulat putih bawaan HP, tidak menutupi watermark) -->
+        <div class="cam-hud-bottom" id="camHudBottom" hidden>
+          <div class="cam-dock-slot is-left">
+            <button type="button" class="cam-last-thumb" id="btnHudLastThumb" aria-label="Buka foto terakhir" title="Foto Terakhir">
+              <img id="hudLastThumbImg" alt="Foto terakhir" hidden />
+              <svg id="hudLastThumbIcon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            </button>
+          </div>
+          <div class="cam-dock-slot is-center">
+            <button type="button" class="btn-shutter-circle" id="btnSnapPhoto" aria-label="Jepret Foto" title="Jepret Foto">
+              <span class="btn-shutter-inner" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="cam-dock-slot is-right">
+            <button type="button" class="cam-dock-icon-btn" id="btnSwitchPhotoFacing" aria-label="Balik Kamera" title="Balik Kamera">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </button>
           </div>
         </div>
       </div>
 
-      <div class="action-row" style="margin-top: 14px;">
+      <div class="action-row" id="photoMainActions" style="margin-top: 14px;">
         <button type="button" class="btn-primary" id="btnStartPhotoCam">Aktifkan Kamera</button>
-        <button type="button" class="btn-primary is-shutter" id="btnSnapPhoto" hidden>◉ Jepret Foto</button>
-        <button type="button" class="btn-primary is-wa" id="btnSharePhotoWa" hidden>Share WA</button>
-        <button type="button" class="btn-bare is-cyan" id="btnSwitchPhotoFacing" hidden>↻ Balik Kamera</button>
-        <button type="button" class="btn-bare" id="btnStopPhotoCam" hidden>Tutup Kamera</button>
         <button type="button" class="btn-bare is-gold" id="btnTakePhoto">Kamera HP</button>
       </div>
 
       <!-- Strip Foto Terbaru Diambil (IndexedDB lokal, fallback memori bila IndexedDB gagal) -->
       <section class="recent-section" id="recentPhotosSection" aria-label="Foto Terbaru Diambil">
         <div class="recent-head" id="recentPhotosHead">
-          <span class="recent-title">Foto Terbaru Diambil</span>
-          <span class="recent-count" id="recentPhotosCount">0</span>
+          <div class="recent-head-left">
+            <span class="recent-title">Foto Terbaru Diambil</span>
+            <span class="recent-count" id="recentPhotosCount">0</span>
+          </div>
+          <button type="button" class="btn-wa-text" id="btnSharePhotoWa" hidden>
+            <svg class="wa-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/></svg>
+            <span>Share WA</span>
+          </button>
         </div>
         <div class="recent-select-bar" id="recentSelectBar" hidden>
           <div class="recent-select-info">
@@ -350,10 +402,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261227-1-r10"></script>
-  <script src="./offline-db.js?v=20261227-1-r10"></script>
-  <script src="./watermark.js?v=20261227-1-r10"></script>
-  <script src="./sync.js?v=20261227-1-r10"></script>
-  <script src="./app.js?v=20261227-1-r10"></script>
+  <script src="./firebase-config.js?v=20261227-2-r1"></script>
+  <script src="./offline-db.js?v=20261227-2-r1"></script>
+  <script src="./watermark.js?v=20261227-2-r1"></script>
+  <script src="./sync.js?v=20261227-2-r1"></script>
+  <script src="./app.js?v=20261227-2-r1"></script>
 </body>
 </html>

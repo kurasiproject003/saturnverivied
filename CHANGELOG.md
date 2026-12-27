@@ -1,5 +1,26 @@
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
+## V2 r1 — 2026-12-27 (Build: 20261227-2-r1)
+**Status:** Kamera live layar penuh ala bawaan HP (edge-to-edge), perbaikan delay jepret, pindah tombol Share WA ke header Foto Terbaru (teks hijau polos + ikon WhatsApp), dan tombol rana bulat putih cincin luar
+**CACHE_NAME:** `watermark-saturnverfied-v2-20261227-r1`
+
+### Diperbaiki & Ditambahkan
+* **`index.html` & `style.css`:**
+  * Mode kamera live layar penuh (`100dvh`, `edge-to-edge` tanpa bingkai kartu & tanpa ruang hitam kiri–kanan/pillarbox) saat kamera aktif (`body.is-photo-cam-active`).
+  * Top HUD (`✕` Tutup, rasio **Penuh / Asli**, ikon **Kamera HP**, **⚙ Atur**, serta chip cepat **Area** & **Keterangan** + input manual inline) ditempatkan rapi di atas *viewport* agar badge **Saturn verified** kanan atas tetap 100% terlihat.
+  * Bottom shutter dock (**thumbnail foto terakhir** untuk buka Lightbox, **tombol jepret bulat putih cincin luar** khas kamera bawaan HP, dan **balik kamera**) ditempatkan rapi di bawah *viewport* agar kartu watermark kiri bawah tetap 100% utuh tak tertutupi.
+  * Tombol **`Share WA`** (`#btnSharePhotoWa`) dipindahkan ke sisi kanan header **Foto Terbaru Diambil** (jumlah foto `#recentPhotosCount` digeser menempel di samping judul), memakai gaya teks hijau polos (`#25d366`) tanpa kartu pembungkus/bayangan/border dengan ikon SVG WhatsApp inline di sebelah kiri teks.
+  * Durasi animasi progress bar *overlay guard* diselaraskan ke **`1000ms`**.
+* **`app.js`:**
+  * Optimasi latensi jepret foto: kilat rana & getar langsung dieksekusi di awal klik, `drawPhotoLoop` dijeda selama proses *capture* & *overlay*, memakai satu *reusable offscreen canvas* (`photoSnapCanvas`), cache metadata *live preview* (`cachedLiveMeta`) tanpa membaca `localStorage`/DOM tiap frame, dan resolusi *live preview* dibatasi sisi panjang `1280px` sementara hasil jepret tetap tajam hingga `2560px` (JPEG kualitas `0.90`).
+  * *Overlay guard* (`1000ms`, *tap-to-dismiss* `300ms`) langsung ditampilkan segera setelah *blob* JPEG selesai dibuat tanpa menunggu IndexedDB; `saveRecord` & `saveRecentPhoto` berjalan paralel (`Promise.allSettled`) di latar belakang lalu memperbarui label status overlay secara dinamis.
+  * Helper `computePhotoCrop()` menyamakan *center-crop* antara pratinjau dan JPEG tersimpan 1:1 (default **Penuh**, opsi **Asli**).
+  * Flip kamera memakai mode `keepFullscreen` agar layar tidak berkedip kembali ke halaman utama saat berpindah kamera belakang/depan.
+  * Tombol Kembali HP menutup input kustom HUD / kamera live layar penuh terlebih dahulu sebelum menampilkan dialog konfirmasi keluar aplikasi.
+  * Tombol **`Share WA`** di header Foto Terbaru otomatis tampil & berfungsi memakai foto terbaru di perangkat bahkan setelah aplikasi dimuat ulang.
+* **`watermark.js`:** Menambah dukungan `meta.isLivePreview` (cache `getSceneLuma()` TTL `450ms` agar live preview lebih mulus) dan `meta.freshLuma` (sampling segar setiap jepretan foto agar kontras watermark akurat).
+* **`sw.js` & `sync.js`:** Menaikkan `CACHE_NAME` ke `watermark-saturnverfied-v2-20261227-r1`, query cache-bust ke `?v=20261227-2-r1`, dan `APP_VERSION` ke `V2-r1` (skema & aturan `firestore.rules` tetap identik dengan `V1-r9`).
+
 ## V1 r10 — 2026-12-27 (Build: 20261227-1-r10)
 **Status:** Logo InKes default bawaan (tanpa unggah file), toggle tampil/sembunyi otomatis aktif, dan slider skala proporsional dengan default tengah
 **CACHE_NAME:** `watermark-saturnverfied-v1-20261227-r10`

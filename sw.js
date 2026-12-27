@@ -1,23 +1,23 @@
 /**
- * sw.js — Service Worker khusus repo watermark-saturnverfied (V1-r10)
+ * sw.js — Service Worker khusus repo watermark-saturnverfied (V2-r1)
  * CACHE_NAME terpisah dari monitoring-cs-inkes agar tidak pernah bentrok.
  */
-const CACHE_NAME = "watermark-saturnverfied-v1-20261227-r10";
+const CACHE_NAME = "watermark-saturnverfied-v2-20261227-r1";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=20261227-1-r10",
+  "./style.css?v=20261227-2-r1",
   "./style.css",
-  "./app.js?v=20261227-1-r10",
+  "./app.js?v=20261227-2-r1",
   "./app.js",
-  "./watermark.js?v=20261227-1-r10",
+  "./watermark.js?v=20261227-2-r1",
   "./watermark.js",
-  "./offline-db.js?v=20261227-1-r10",
+  "./offline-db.js?v=20261227-2-r1",
   "./offline-db.js",
-  "./sync.js?v=20261227-1-r10",
+  "./sync.js?v=20261227-2-r1",
   "./sync.js",
-  "./firebase-config.js?v=20261227-1-r10",
+  "./firebase-config.js?v=20261227-2-r1",
   "./firebase-config.js",
   "./manifest.json",
   "./icon-192.png",
