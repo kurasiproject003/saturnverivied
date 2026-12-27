@@ -1,30 +1,18 @@
 /**
  * sync.js — Sinkronisasi otomatis kode asli WDH ke Firestore (monitoring-db057)
- * Versi: V2-r2 (20261227-2-r2)
  * Koleksi tujuan: photo_verifications (tanpa upload Google Drive).
  *
- * Pembaruan V2-r2:
- * - Sinkronisasi APP_VERSION ke V2-r2 (skema Firestore & rules tetap identik dengan V1-r9).
- * Pembaruan V2-r1:
- * - Sinkronisasi APP_VERSION ke V2-r1 (skema Firestore & rules tetap identik dengan V1-r9).
- * Pembaruan V1-r10:
- * - Sinkronisasi APP_VERSION ke V1-r10 (skema Firestore & rules tetap identik dengan V1-r9).
- * Pembaruan V1-r9:
- * - Mode tamu (`authMode: "guest_local"`) dengan `guestDeviceId` unik di localStorage
- *   sehingga kode verifikasi tetap tercatat tanpa memaksa login email / signInAnonymously().
- * - Sesi akun Google utama di domain yang sama tetap aman tanpa tertimpa anonymous auth.
- * - Dokumen tamu ditulis create-only (uid: "", tanpa merge: true) agar tidak dapat menimpa
- *   data yang sudah ada di server.
- * - Jika Firestore Rules belum mengizinkan guest_local (`permission-denied`), status
- *   ditandai `needs_auth` agar mudah ditindaklanjuti atau dilanjutkan lewat Login Google.
+ * Dirancang aman untuk offline:
+ * - Tidak memblokir boot kamera bila perangkat sedang offline / CDN Firebase gagal dimuat.
+ * - Berbagi sesi login Firebase otomatis bila di-host pada domain GitHub Pages yang sama
+ *   dengan monitoring-cs-inkes (mis. https://kurasiproject003.github.io/).
+ * - Menggunakan set(..., { merge: true }) sehingga retry bersifat idempoten.
  */
 (function (global) {
   "use strict";
 
   const FIREBASE_VERSION = "10.14.1";
   const CDN_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
-  const GUEST_DEVICE_KEY = "wdh_saturn_guest_device_id_v1";
-  const APP_VERSION = "V2-r2";
 
   let sdkPromise = null;
   let initialized = false;
@@ -45,38 +33,6 @@
   function hasValidConfig() {
     const cfg = global.WDH_FIREBASE_CONFIG;
     return Boolean(cfg && cfg.apiKey && String(cfg.apiKey).trim().length > 10 && cfg.projectId);
-  }
-
-  function randomHex(len) {
-    const out = [];
-    if (global.crypto && global.crypto.getRandomValues) {
-      const buf = new Uint8Array(Math.ceil(len / 2));
-      global.crypto.getRandomValues(buf);
-      for (const b of buf) out.push(b.toString(16).padStart(2, "0"));
-    } else {
-      for (let i = 0; i < len; i++) out.push(Math.floor(Math.random() * 16).toString(16));
-    }
-    return out.join("").slice(0, len);
-  }
-
-  function getGuestDeviceId() {
-    try {
-      let existing = (global.localStorage && localStorage.getItem(GUEST_DEVICE_KEY)) || "";
-      existing = String(existing).trim();
-      if (/^gst-[a-z0-9-]{8,48}$/i.test(existing)) return existing;
-      const generated = (global.crypto && typeof global.crypto.randomUUID === "function")
-        ? `gst-${global.crypto.randomUUID().toLowerCase().slice(0, 24)}`
-        : `gst-${Date.now().toString(36)}-${randomHex(10)}`;
-      if (global.localStorage) localStorage.setItem(GUEST_DEVICE_KEY, generated);
-      return generated;
-    } catch (_) {
-      return `gst-${Date.now().toString(36)}-${randomHex(8)}`;
-    }
-  }
-
-  function getGuestDeviceShort() {
-    const id = getGuestDeviceId();
-    return id.slice(-4).toUpperCase();
   }
 
   function loadScript(src) {
@@ -187,16 +143,10 @@
       return { skipped: true, reason: "offline" };
     }
 
-    let pending = [];
-    try {
-      pending = await global.WDHOfflineDB.getPendingRecords();
-    } catch (_) {
-      emit({ type: "sync", state: "error", message: "IndexedDB tidak dapat dibaca." });
-      return { skipped: true, reason: "db_error" };
-    }
+    const pending = await global.WDHOfflineDB.getPendingRecords();
     if (!pending.length) {
       emit({ type: "sync", state: "idle", syncedCount: 0 });
-      return { syncedCount: 0, failedCount: 0, needsAuthCount: 0 };
+      return { syncedCount: 0, failedCount: 0 };
     }
 
     isSyncing = true;
@@ -212,21 +162,24 @@
         emit({ type: "sync", state: ctx.error });
         return { skipped: true, reason: ctx.error };
       }
-
-      // Tidak memanggil signInAnonymously() agar sesi akun Google utama tidak terganggu.
       const user = ctx.auth.currentUser || currentUser;
-      const isGuest = !user;
-      const guestDeviceId = getGuestDeviceId();
+      if (!user) {
+        for (const item of pending) {
+          await global.WDHOfflineDB.updateRecord(item.code, {
+            syncStatus: "needs_auth",
+            lastError: "Login Google diperlukan untuk mencatat kode ke Firestore."
+          });
+        }
+        needsAuthCount = pending.length;
+        emit({ type: "sync", state: "needs_auth", needsAuthCount });
+        return { syncedCount: 0, failedCount: 0, needsAuthCount };
+      }
+
       const fv = global.firebase.firestore.FieldValue;
       const Ts = global.firebase.firestore.Timestamp;
 
       for (const item of pending) {
         try {
-          const code = String(item.code || "").trim();
-          if (!/^WDH-[0-9]{8}-[A-Z2-9]{6}$/.test(code)) {
-            throw new Error("Format kode WDH tidak valid.");
-          }
-
           const capDate = new Date(Number(item.capturedAtMs || Date.now()));
           const capParts = (global.WdhWatermark && typeof global.WdhWatermark.getJakartaParts === "function")
             ? global.WdhWatermark.getJakartaParts(capDate)
@@ -235,40 +188,33 @@
           const timeStrVal = capParts
             ? ((item.mediaType === "video") ? capParts.timeHms : capParts.timeHm)
             : (item.timeStr || "");
-          const savedPerson = (global.localStorage && localStorage.getItem("wdh_wm_custom_person_v1")) || "";
-          const personNameVal = (String(item.personName || savedPerson || "").trim()
-            || (user ? (user.displayName || user.email || "Petugas") : "Petugas")).slice(0, 80);
 
           const payload = {
-            code,
-            verifyCode: code,
-            uid: isGuest ? "" : user.uid,
-            authMode: isGuest ? "guest_local" : "google",
-            guestDeviceId,
-            personName: personNameVal,
-            userName: isGuest ? personNameVal : (user.displayName || user.email || personNameVal),
-            userEmail: isGuest ? "" : (user.email || ""),
-            dateKey: String(dateKeyVal).slice(0, 10),
-            timeStr: String(timeStrVal).slice(0, 12),
-            waktuLabel: String(
-              item.capturedWib || (capParts ? ((item.mediaType === "video") ? capParts.waktuVideo : capParts.waktuPhoto) : "")
-            ).slice(0, 80),
-            area: (String(item.area || "").trim() || "Area Umum").slice(0, 80),
-            mediaType: item.mediaType === "video" ? "video" : "photo",
+            code: item.code,
+            verifyCode: item.code,
+            uid: user.uid,
+            personName: (item.personName || (global.localStorage && localStorage.getItem("wdh_wm_custom_person_v1")) || "").trim() || user.displayName || user.email || "Petugas",
+            userName: user.displayName || user.email || "Petugas",
+            userEmail: user.email || "",
+            dateKey: dateKeyVal,
+            timeStr: timeStrVal,
+            waktuLabel: item.capturedWib || (capParts ? ((item.mediaType === "video") ? capParts.waktuVideo : capParts.waktuPhoto) : ""),
+            area: item.area || "Area Umum",
+            mediaType: item.mediaType || "photo",
             status: "captured",
             driveUrl: "",
             photoUrl: "",
             hasDriveBackup: false,
             sessionLabel: "",
-            note: String(item.note || "").slice(0, 120),
-            headerTitle: String(item.headerTitle || "LAPORAN HARIAN").slice(0, 60),
-            template: "armor_clean",
-            coords: String(item.coords || "").slice(0, 120),
-            address: String(item.address || "").slice(0, 260),
-            mimeType: String(item.mimeType || "").slice(0, 60),
-            fileName: String(item.fileName || "").slice(0, 120),
-            fileSize: Math.max(0, Number(item.fileSize || 0)),
-            sha256: /^[a-f0-9]{64}$/i.test(String(item.sha256 || "")) ? String(item.sha256).toLowerCase() : "",
+            note: item.note || "",
+            headerTitle: item.headerTitle || "LAPORAN HARIAN",
+            template: item.template || "armor_clean",
+            coords: item.coords || "",
+            address: item.address || "",
+            mimeType: item.mimeType || "",
+            fileName: item.fileName || "",
+            fileSize: Number(item.fileSize || 0),
+            sha256: item.sha256 || "",
             source: "watermark-saturnverfied",
             offlineMode: true,
             syncedOffline: Boolean(item.wasOffline),
@@ -277,53 +223,36 @@
             archivedAt: null,
             syncedAtMs: Date.now(),
             syncedAt: fv.serverTimestamp(),
-            appVersion: APP_VERSION
+            appVersion: "V1-r5"
           };
 
-          const docRef = ctx.db.collection("photo_verifications").doc(code);
-          if (isGuest) {
-            // Create-only untuk mode tamu: gagal bila dokumen sudah ada atau rules belum mengizinkan guest_local
-            await docRef.set(payload);
-          } else {
-            // Idempoten untuk akun Google terautentikasi
-            await docRef.set(payload, { merge: true });
-          }
+          await ctx.db
+            .collection("photo_verifications")
+            .doc(item.code)
+            .set(payload, { merge: true });
 
-          await global.WDHOfflineDB.updateRecord(code, {
+          await global.WDHOfflineDB.updateRecord(item.code, {
             syncStatus: "synced",
-            authMode: payload.authMode,
             syncedAtMs: Date.now(),
             lastError: "",
-            uid: payload.uid
+            uid: user.uid
           });
           syncedCount++;
         } catch (err) {
-          const errCode = err && err.code ? String(err.code) : "";
-          const errMsg = err && err.message ? String(err.message) : "Gagal menulis ke Firestore.";
-          const isPermDenied = errCode === "permission-denied" || /permission[-_\s]?denied|insufficient permissions/i.test(errMsg);
-          if (isPermDenied && isGuest) {
-            needsAuthCount++;
-            await global.WDHOfflineDB.updateRecord(item.code, {
-              syncStatus: "needs_auth",
-              retryCount: Number(item.retryCount || 0) + 1,
-              lastError: "Firestore belum mengizinkan mode tamu (guest_local) atau kode sudah terdaftar. Terapkan firestore.rules V1-r9 atau Masuk Google."
-            });
-          } else {
-            failedCount++;
-            await global.WDHOfflineDB.updateRecord(item.code, {
-              syncStatus: "failed",
-              retryCount: Number(item.retryCount || 0) + 1,
-              lastError: errMsg
-            });
-          }
+          failedCount++;
+          await global.WDHOfflineDB.updateRecord(item.code, {
+            syncStatus: "failed",
+            retryCount: Number(item.retryCount || 0) + 1,
+            lastError: err && err.message ? err.message : "Gagal menulis ke Firestore."
+          });
         }
       }
 
-      emit({ type: "sync", state: needsAuthCount > 0 && syncedCount === 0 ? "needs_auth" : "done", syncedCount, failedCount, needsAuthCount });
+      emit({ type: "sync", state: "done", syncedCount, failedCount });
       return { syncedCount, failedCount, needsAuthCount };
     } catch (err) {
       emit({ type: "sync", state: "error", message: err && err.message ? err.message : String(err) });
-      return { syncedCount, failedCount: pending.length, needsAuthCount, error: err && err.message };
+      return { syncedCount, failedCount: pending.length, error: err && err.message };
     } finally {
       isSyncing = false;
     }
@@ -361,10 +290,7 @@
   }
 
   global.WDHSync = {
-    APP_VERSION,
     hasValidConfig,
-    getGuestDeviceId,
-    getGuestDeviceShort,
     ensureFirebase,
     signInWithGoogle,
     signOut,
