@@ -198,6 +198,7 @@
     recentSelectBar: $("recentSelectBar"),
     recentSelectCount: $("recentSelectCount"),
     btnRecentSelectAll: $("btnRecentSelectAll"),
+    btnRecentDeleteSelected: $("btnRecentDeleteSelected"),
     btnRecentShareWa: $("btnRecentShareWa"),
     btnRecentCancelSelect: $("btnRecentCancelSelect"),
     recentPhotosHint: $("recentPhotosHint"),
@@ -263,6 +264,11 @@
     btnSignOut: $("btnSignOut"),
     btnCancelSettings: $("btnCancelSettings"),
     btnSaveSettings: $("btnSaveSettings"),
+    // Modal Konfirmasi Keluar
+    exitConfirmModal: $("exitConfirmModal"),
+    exitConfirmDesc: $("exitConfirmDesc"),
+    btnExitCancel: $("btnExitCancel"),
+    btnExitConfirm: $("btnExitConfirm"),
     toastBox: $("toastBox")
   };
 
@@ -293,8 +299,11 @@
   const HOLD_MOVE_TOLERANCE_PX = 10;
   let recentObjectUrls = [];
   let recentItemsCache = [];
+  let currentTab = "photo";
   let isRecentSelectMode = false;
   const selectedRecentCodes = new Set();
+  let ignoreNextPopCount = 0;
+  let allowNativeExitUntil = 0;
   let holdTimer = null;
   let holdTriggered = false;
   let holdStartX = 0;
@@ -523,20 +532,21 @@
 
   // ---------------- Tab & Preset ----------------
   function switchTab(tab) {
+    currentTab = tab || "photo";
     document.querySelectorAll(".mode-tab").forEach((btn) => {
-      const active = btn.dataset.tab === tab;
+      const active = btn.dataset.tab === currentTab;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
-    el.viewPhoto.hidden = tab !== "photo";
-    el.viewVideo.hidden = tab !== "video";
-    el.viewHistory.hidden = tab !== "history";
-    const inHistory = tab === "history";
+    el.viewPhoto.hidden = currentTab !== "photo";
+    el.viewVideo.hidden = currentTab !== "video";
+    el.viewHistory.hidden = currentTab !== "history";
+    const inHistory = currentTab === "history";
     el.inputMetaSection.hidden = inHistory;
-    if (tab !== "video" && !isRecording && mediaStream) {
+    if (currentTab !== "video" && !isRecording && mediaStream) {
       stopCameraStream();
     }
-    if (tab === "history") renderHistory();
+    if (currentTab === "history") renderHistory();
   }
 
   // ---------------- Mode FOTO ----------------
@@ -1118,7 +1128,9 @@
     el.recentSelectCount.textContent = `${count} dipilih`;
     el.btnRecentShareWa.disabled = count === 0;
     el.btnRecentShareWa.textContent = count > 0 ? `Share WA (${count})` : "Share WA";
-    el.btnRecentSelectAll.textContent = (total > 0 && count === total) ? "Lepas Semua" : "Pilih Semua";
+    el.btnRecentDeleteSelected.disabled = count === 0;
+    el.btnRecentSelectAll.textContent = "Pilih Semua";
+    el.btnRecentSelectAll.disabled = total === 0 || count === total;
 
     const thumbs = el.recentPhotosGrid.querySelectorAll(".recent-thumb");
     thumbs.forEach((btn) => {
@@ -1156,14 +1168,53 @@
 
   function toggleSelectAllRecent() {
     if (!recentItemsCache.length) return;
-    if (selectedRecentCodes.size === recentItemsCache.length) {
-      selectedRecentCodes.clear();
-    } else {
-      for (const item of recentItemsCache) {
-        if (item && item.code) selectedRecentCodes.add(item.code);
-      }
+    if (selectedRecentCodes.size === recentItemsCache.length) return;
+    for (const item of recentItemsCache) {
+      if (item && item.code) selectedRecentCodes.add(item.code);
     }
     syncRecentSelectUI();
+  }
+
+  async function deleteSelectedRecentPhotos() {
+    const validCodes = new Set(recentItemsCache.map((it) => it && it.code).filter(Boolean));
+    const codes = Array.from(selectedRecentCodes).filter((code) => validCodes.has(code));
+    if (!codes.length) {
+      toast("Pilih minimal 1 foto dulu.");
+      return;
+    }
+    const label = codes.length === 1 ? `foto ${codes[0]}` : `${codes.length} foto terpilih`;
+    const ok = window.confirm(
+      `Hapus ${label} dari daftar Foto Terbaru?\n\nSalinan di Galeri / Downloads HP dan catatan kode di server tetap aman.`
+    );
+    if (!ok) return;
+
+    const results = await Promise.allSettled(
+      codes.map((code) => window.WDHOfflineDB.deleteRecentPhoto(code))
+    );
+    const deletedCodes = new Set();
+    let failedCount = 0;
+    results.forEach((res, idx) => {
+      if (res.status === "fulfilled") deletedCodes.add(codes[idx]);
+      else failedCount++;
+    });
+
+    if (lastPhoto && deletedCodes.has(lastPhoto.code)) {
+      lastPhoto = null;
+      el.photoPreviewCanvas.hidden = true;
+      el.photoPlaceholder.hidden = false;
+      el.btnSharePhotoWa.hidden = true;
+    }
+
+    exitRecentSelectMode();
+    await refreshRecentPhotos();
+
+    if (deletedCodes.size && !failedCount) {
+      toast(`${deletedCodes.size} foto dihapus dari tampilan Foto Terbaru.`);
+    } else if (deletedCodes.size && failedCount) {
+      toast(`${deletedCodes.size} foto dihapus, ${failedCount} gagal dihapus.`, 3400);
+    } else {
+      toast("Gagal menghapus foto terpilih.", 3400);
+    }
   }
 
   async function shareSelectedRecentPhotos() {
@@ -1514,6 +1565,7 @@
 
     // Bar kontrol multiselect Foto Terbaru Diambil
     el.btnRecentSelectAll.addEventListener("click", toggleSelectAllRecent);
+    el.btnRecentDeleteSelected.addEventListener("click", deleteSelectedRecentPhotos);
     el.btnRecentShareWa.addEventListener("click", shareSelectedRecentPhotos);
     el.btnRecentCancelSelect.addEventListener("click", exitRecentSelectMode);
 
@@ -1535,10 +1587,50 @@
     });
     el.btnLightboxShareWa.addEventListener("click", shareLightboxPhoto);
     el.btnLightboxDelete.addEventListener("click", deleteLightboxPhoto);
+    // Modal konfirmasi keluar aplikasi & navigasi tombol Kembali HP
+    el.btnExitCancel.addEventListener("click", () => {
+      closeExitConfirm();
+      allowNativeExitUntil = 0;
+      armBackGuard();
+    });
+    el.btnExitConfirm.addEventListener("click", performExitApp);
+    el.exitConfirmModal.addEventListener("click", (ev) => {
+      if (ev.target === el.exitConfirmModal) {
+        closeExitConfirm();
+        allowNativeExitUntil = 0;
+        armBackGuard();
+      }
+    });
+    const ensureGuardOnGesture = (ev) => {
+      if (Date.now() < allowNativeExitUntil) return;
+      if (ev && ev.target && el.exitConfirmModal.contains(ev.target)) return;
+      if (!window.history.state || !window.history.state.wdhAppGuard) {
+        armBackGuard();
+      }
+    };
+    document.addEventListener("pointerdown", ensureGuardOnGesture, { capture: true, passive: true });
+    document.addEventListener("click", ensureGuardOnGesture, { capture: true, passive: true });
+    window.addEventListener("popstate", (ev) => {
+      if (ignoreNextPopCount > 0) {
+        ignoreNextPopCount--;
+        return;
+      }
+      if (Date.now() < allowNativeExitUntil) return;
+      if (ev.state && ev.state.wdhAppGuard) return;
+      handleBackAction();
+      armBackGuard();
+    });
+
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape") return;
-      if (!el.photoLightboxModal.hidden) closeLightbox();
+      if (!el.exitConfirmModal.hidden) closeExitConfirm();
+      else if (!el.settingsModal.hidden) closeSettings(true);
+      else if (!el.photoLightboxModal.hidden) closeLightbox();
       else if (isRecentSelectMode) exitRecentSelectMode();
+      else if (currentTab !== "photo") {
+        switchTab("photo");
+        if (isRecording) toast("Rekaman masih berjalan di tab Rekam Video.");
+      }
     });
 
     // Video
@@ -1690,6 +1782,7 @@
       window.WDHWatermark.ensureCustomTopLogoLoaded();
       refreshRecentPhotos();
       refreshStatusAndHistory();
+      if (Date.now() >= allowNativeExitUntil) armBackGuard();
     });
     window.addEventListener("storage", (ev) => {
       if (ev.key === PERSON_STORAGE_KEY && document.activeElement !== el.inputPersonName) {
@@ -1702,15 +1795,113 @@
     });
   }
 
+  // ---------------- Navigasi Kembali (HP) & Konfirmasi Keluar ----------------
+  function initBackGuardBase() {
+    if (!window.history || typeof window.history.replaceState !== "function") return;
+    try {
+      const st = window.history.state;
+      if (!st || (!st.wdhAppBase && !st.wdhAppGuard)) {
+        window.history.replaceState({ wdhAppBase: true }, "");
+      }
+    } catch (_) {}
+    armBackGuard();
+  }
+
+  function armBackGuard() {
+    if (Date.now() < allowNativeExitUntil) return;
+    if (!window.history || typeof window.history.pushState !== "function") return;
+    try {
+      if (window.history.state && window.history.state.wdhAppGuard) return;
+      window.history.pushState({ wdhAppGuard: true }, "");
+    } catch (_) {}
+  }
+
+  function openExitConfirm() {
+    if (el.exitConfirmDesc) {
+      el.exitConfirmDesc.textContent = isRecording
+        ? "Rekaman video masih berjalan. Yakin ingin keluar dari Saturn Verified Offline?"
+        : "Yakin ingin keluar dari Saturn Verified Offline?";
+    }
+    el.exitConfirmModal.hidden = false;
+  }
+
+  function closeExitConfirm() {
+    el.exitConfirmModal.hidden = true;
+  }
+
+  function handleBackAction() {
+    if (!el.exitConfirmModal.hidden) {
+      closeExitConfirm();
+      return;
+    }
+    if (!el.settingsModal.hidden) {
+      closeSettings(true);
+      return;
+    }
+    if (!el.photoLightboxModal.hidden) {
+      closeLightbox();
+      return;
+    }
+    if (isRecentSelectMode) {
+      exitRecentSelectMode();
+      return;
+    }
+    if (currentTab !== "photo") {
+      switchTab("photo");
+      if (isRecording) {
+        toast("Rekaman masih berjalan di tab Rekam Video.");
+      }
+      return;
+    }
+    openExitConfirm();
+  }
+
+  function performExitApp() {
+    closeExitConfirm();
+    allowNativeExitUntil = Date.now() + 4500;
+    const onGuard = Boolean(window.history.state && window.history.state.wdhAppGuard);
+    const hasPrevPage = window.history.length > (onGuard ? 2 : 1);
+
+    if (hasPrevPage) {
+      ignoreNextPopCount = 1;
+      try {
+        window.history.go(onGuard ? -2 : -1);
+      } catch (_) {
+        ignoreNextPopCount = 0;
+        try { window.history.back(); } catch (__) {}
+      }
+      setTimeout(() => {
+        if (document.visibilityState === "visible") {
+          ignoreNextPopCount = 0;
+          try { window.close(); } catch (_) {}
+        }
+      }, 450);
+      return;
+    }
+
+    // Tab baru / PWA standalone tanpa halaman sebelumnya
+    try { window.close(); } catch (_) {}
+    setTimeout(() => {
+      if (document.visibilityState === "visible") {
+        if (onGuard) {
+          ignoreNextPopCount = 1;
+          try { window.history.back(); } catch (_) { ignoreNextPopCount = 0; }
+        }
+        toast("Tekan Kembali sekali lagi untuk keluar.", 3200);
+      }
+    }, 280);
+  }
+
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261227-1-r7").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261227-1-r8").catch(() => {});
     });
   }
 
   // Boot
   applyUrlParams();
+  initBackGuardBase();
   bindEvents();
   window.WDHWatermark.ensureBrandAssets();
   window.WDHWatermark.ensureCustomTopLogoLoaded();
