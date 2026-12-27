@@ -1,5 +1,50 @@
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
+## V2 r5 — 2026-12-27 (Build: 20261227-2-r5)
+**Status:** Perbaikan penempatan & fungsi tombol Flash/Torch, perbaikan auto-rotation HUD & layout landscape, serta perbaikan tab mode sticky
+**CACHE_NAME:** `watermark-saturnverfied-v2-20261227-r5`
+
+### Diperbaiki
+* **`index.html`:**
+  * Memindahkan tombol **Flash / Torch** (`#btnToggleFlash`) keluar dari `.topbar` ke dalam bar atas kiri **HUD kamera live** (`.cam-hud-left`, tepat di sebelah kanan tombol tutup `✕`) dengan ikon petir melingkar `.cam-hud-icon-btn` yang seimbang dengan `[↻ Balik Kamera, ⚙ Atur]` di kanan.
+  * Menambahkan tombol **Flash** (`#btnVideoFlash`) pada bar aksi tab **Rekam Video** (muncul hanya saat kamera video aktif).
+  * Memperbarui komentar lama `Overlay Guard 1,5 detik` → `1,0 detik`, label versi ke `V2 r5`, dan seluruh query cache-bust ke `?v=20261227-2-r5`.
+* **`app.js`:**
+  * Menghapus patch `initV2R3Enhancements()` yang memakai `document.querySelectorAll("video")` (selalu gagal menemukan stream karena `photoHiddenVideoEl` dan `hiddenVideoEl` tidak pernah dipasang ke DOM).
+  * Mengintegrasikan kontrol torch langsung ke `photoMediaStream` dan `mediaStream` di dalam IIFE utama: otomatis mengecek `track.getCapabilities()`, mematikan LED (`torch: false`) & mereset status saat kamera ditutup/dibalik/berpindah tab, serta menampilkan toast informatif bila kamera depan atau perangkat tidak mendukung torch.
+  * Memperbaiki logika **auto-rotation** (`initV2R5RuntimeHooks`): `--saturn-rot-deg` kini **`0deg`** saat viewport/OS sudah landscape (mencegah ikon ikut miring `-90deg`), dan memakai `devicemotion` (`accelerationIncludingGravity`) hanya saat layar dikunci potret tetapi fisik HP dimiringkan.
+  * Menghentikan timer `saturn:second-tick` saat tab disembunyikan (`document.visibilityState === "hidden"`), menambah guard `readyState >= 2` + cek dimensi video sebelum `drawImage`, dan menaikkan registrasi Service Worker ke `./sw.js?v=20261227-2-r5`.
+* **`style.css`:**
+  * Menghapus aturan `.mode-tabs { position: sticky; top: 0; }` yang membuat tab `Foto / Rekam Video / Riwayat` menyelip ke belakang `.topbar`.
+  * Menghapus rotasi ganda (`#btnToggleFlash` + `.cam-hud-icon-btn svg`) dan tidak lagi memutar pill teks `#btnHudAspect`.
+  * Menambahkan gaya status Flash ON (ikon petir kuning terisi tanpa garis coret + ring cahaya emas) dan tata letak **landscape** responsif berbasis CSS Grid (top bar ramping 1 baris + viewport maksimal + dock shutter vertikal di sisi kanan, tanpa menutupi watermark).
+* **`manifest.json`:** Mengubah `"orientation"` dari `"portrait-primary"` menjadi `"any"` agar rotasi otomatis berfungsi di mode PWA terinstal.
+* **`sync.js` & `sw.js`:** Menyinkronkan `APP_VERSION` ke `V2-r5`, `CACHE_NAME` ke `watermark-saturnverfied-v2-20261227-r5`, dan seluruh query aset ke `?v=20261227-2-r5` (skema Firestore & `firestore.rules` tidak berubah).
+
+## V2 r2 — 2026-12-27 (Build: 20261227-2-r2)
+**Status:** Pemindahan tombol ganti kamera depan/belakang ke bar atas HUD, penghapusan ikon Kamera HP saat kamera live aktif, dan penambahan tombol pindah mode Rekam Video di dock kanan bawah
+**CACHE_NAME:** `watermark-saturnverfied-v2-20261227-r2`
+
+### Diperbaiki & Ditambahkan
+* **`index.html`:**
+  * Menghapus tombol ikon **Kamera HP** (`#btnHudNativeCam`) dari top HUD saat kamera live aktif (fallback tombol **Kamera HP** di layar utama `#photoMainActions` tetap tersedia ketika kamera live tidak aktif).
+  * Memindahkan tombol **Balik Kamera** (`#btnSwitchPhotoFacing`) ke bar atas kanan HUD (di sebelah kiri ikon **⚙ Atur**).
+  * Menambahkan tombol **Pindah ke Mode Rekam Video** (`#btnHudSwitchVideo`, ikon kamera video dengan titik lensa merah `#fb7185`) di dock kanan bawah pada posisi tombol balik kamera sebelumnya.
+  * Menaikkan label versi dan seluruh query cache-bust ke `V2 r2` / `?v=20261227-2-r2`.
+* **`style.css`:**
+  * Mengubah `.cam-hud-row` menjadi CSS Grid `1fr auto 1fr` agar tombol rasio **Penuh / Asli** tetap presisi di tengah layar di antara tombol `✕` dan `[Balik Kamera, Pengaturan]`.
+  * Memperbesar area sentuh `.cam-hud-icon-btn` menjadi `40×40px` (`gap: 6px` di `.cam-hud-right`), menambah efek putar halus `.cam-hud-flip-btn:active`, dan menghapus `rotate(45deg)` dari `.cam-dock-icon-btn:active`.
+  * Menambahkan aksen pinggiran & status aktif rose-red halus (`.cam-dock-icon-btn.is-video-switch`) untuk tombol mode Rekam Video.
+* **`app.js`:**
+  * Menghapus referensi & listener `#btnHudNativeCam`.
+  * Menambahkan `switchPhotoCamToVideoMode()` yang terhubung ke `#btnHudSwitchVideo`: langsung berpindah ke tab **Rekam Video**, menyamakan `facingMode = photoFacingMode`, memberi jeda rilis singkat (`140ms`) agar handle kamera Android/ColorOS terlepas penuh sebelum `getUserMedia` video+audio dijalankan, dan mengaktifkan kamera video otomatis.
+  * Menambahkan *guard* `if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;` pada `#btnSwitchPhotoFacing`.
+  * Menaikkan registrasi Service Worker ke `./sw.js?v=20261227-2-r2`.
+* **`sync.js` & `sw.js`:** Menaikkan `APP_VERSION` ke `V2-r2`, `CACHE_NAME` ke `watermark-saturnverfied-v2-20261227-r2`, dan query aset ke `?v=20261227-2-r2` (skema Firestore & `firestore.rules` tidak berubah).
+
+### Catatan Update Berikutnya (Disimpan)
+* **Poin 1:** Disimpan untuk rilis berikutnya (belum diterapkan di `V2 r2`).
+
 ## V2 r1 — 2026-12-27 (Build: 20261227-2-r1)
 **Status:** Kamera live layar penuh ala bawaan HP (edge-to-edge), perbaikan delay jepret, pindah tombol Share WA ke header Foto Terbaru (teks hijau polos + ikon WhatsApp), dan tombol rana bulat putih cincin luar
 **CACHE_NAME:** `watermark-saturnverfied-v2-20261227-r1`

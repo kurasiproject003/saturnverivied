@@ -1,5 +1,26 @@
 /**
- * app.js — Pengendali utama Saturn Verified Offline (V2-r1)
+ * app.js — Pengendali utama Saturn Verified Offline (V2-r5)
+ * Pembaruan V2-r5 (build 20261227-2-r5):
+ * - Pindah tombol Flash/Torch (#btnToggleFlash) ke bar atas kiri HUD kamera live
+ *   (di sebelah kanan tombol tutup ✕) agar selalu terlihat & bisa diketuk saat kamera
+ *   layar penuh aktif, ditambah tombol Flash (#btnVideoFlash) di bar aksi Rekam Video.
+ * - Integrasi penuh kontrol torch langsung ke photoMediaStream & mediaStream (sebelumnya
+ *   mencari <video> di DOM padahal video kamera live tidak dipasang ke DOM sehingga
+ *   selalu gagal), lengkap dengan cek kapabilitas, reset otomatis saat stop/flip/hidden,
+ *   & umpan balik toast saat kamera depan / perangkat tidak mendukung torch.
+ * - Perbaikan auto-rotation: counter-rotate ikon menjadi 0deg saat viewport sudah
+ *   landscape (tidak memiringkan ikon 90° saat OS auto-rotate aktif) dan memakai
+ *   devicemotion saat layar dikunci potret; tidak ada lagi double-rotation.
+ * - Guard readyState >= 2 & dimensi video sebelum drawImage di loop foto & video.
+ * - Sinkronisasi SW & cache-bust ke ?v=20261227-2-r5.
+ * Pembaruan V2-r2:
+ * - Pindah tombol balik kamera depan/belakang (#btnSwitchPhotoFacing) ke bar atas kanan
+ *   HUD kamera live di sebelah kiri tombol Pengaturan.
+ * - Hapus tombol ikon mode kamera HP saat kamera live aktif
+ *   (fallback tombol "Kamera HP" tetap tersedia saat kamera live tidak aktif).
+ * - Tambah tombol ganti mode Rekam Video (#btnHudSwitchVideo) di dock kanan bawah
+ *   kamera live: langsung beralih ke tab Rekam Video, menyamakan arah kamera, & menyalakan
+ *   kamera video (dengan jeda rilis singkat agar aman di Android/ColorOS).
  * Pembaruan V2-r1:
  * - Tampilan kamera live layar penuh (100dvh, edge-to-edge tanpa pillarbox hitam) dengan
  *   top HUD & bottom shutter dock di luar area watermark sehingga Saturn verified & kartu
@@ -212,7 +233,7 @@
     camHudTop: $("camHudTop"),
     camHudBottom: $("camHudBottom"),
     btnHudAspect: $("btnHudAspect"),
-    btnHudNativeCam: $("btnHudNativeCam"),
+    btnHudSwitchVideo: $("btnHudSwitchVideo"),
     btnHudSettings: $("btnHudSettings"),
     hudSelectArea: $("hudSelectArea"),
     hudSelectNote: $("hudSelectNote"),
@@ -238,6 +259,7 @@
     btnSharePhotoWa: $("btnSharePhotoWa"),
     btnSwitchPhotoFacing: $("btnSwitchPhotoFacing"),
     btnStopPhotoCam: $("btnStopPhotoCam"),
+    btnToggleFlash: $("btnToggleFlash"),
     btnTakePhoto: $("btnTakePhoto"),
     // Foto Terbaru Diambil
     recentPhotosSection: $("recentPhotosSection"),
@@ -273,6 +295,7 @@
     videoPlayback: $("videoPlayback"),
     btnStartCam: $("btnStartCam"),
     btnRecordToggle: $("btnRecordToggle"),
+    btnVideoFlash: $("btnVideoFlash"),
     btnSwitchFacing: $("btnSwitchFacing"),
     btnStopCam: $("btnStopCam"),
     videoResultMeta: $("videoResultMeta"),
@@ -360,6 +383,7 @@
   let photoLivePreviewCode = "";
   let resumePhotoCamOnVisible = false;
   let isCapturingPhoto = false;
+  let torchEnabled = false;
 
   // State Overlay Guard hasil foto
   let photoOverlayUrl = "";
@@ -743,6 +767,104 @@
     }
   }
 
+  // ---------------- Kontrol Flash / Torch (Kamera Live Foto & Video) ----------------
+  function getActiveStreamAndFacing() {
+    if (currentTab === "video") {
+      return { stream: mediaStream, facing: facingMode };
+    }
+    return { stream: photoMediaStream, facing: photoFacingMode };
+  }
+
+  function getLiveVideoTrackFromStream(stream) {
+    if (!stream || typeof stream.getVideoTracks !== "function") return null;
+    return stream.getVideoTracks().find((t) => t.readyState === "live") || null;
+  }
+
+  function updateTorchButtonsUI() {
+    const isOn = Boolean(torchEnabled);
+    if (el.btnToggleFlash) {
+      el.btnToggleFlash.setAttribute("aria-pressed", String(isOn));
+      el.btnToggleFlash.setAttribute("aria-label", isOn ? "Matikan Flash" : "Nyalakan Flash");
+      el.btnToggleFlash.classList.toggle("is-torch-on", isOn);
+    }
+    if (el.btnVideoFlash) {
+      el.btnVideoFlash.setAttribute("aria-pressed", String(isOn));
+      el.btnVideoFlash.setAttribute("aria-label", isOn ? "Matikan Flash" : "Nyalakan Flash");
+      el.btnVideoFlash.classList.toggle("is-torch-on", isOn);
+      const labelSpan = el.btnVideoFlash.querySelector("span");
+      if (labelSpan) labelSpan.textContent = isOn ? "Flash ON" : "Flash";
+    }
+  }
+
+  function syncTorchAvailabilityForTrack(track, facing) {
+    torchEnabled = false;
+    const isFront = facing === "user";
+    let explicitlyUnsupported = isFront;
+    if (!isFront && track && typeof track.getCapabilities === "function") {
+      try {
+        const caps = track.getCapabilities();
+        if (caps && "torch" in caps && !caps.torch) {
+          explicitlyUnsupported = true;
+        }
+      } catch (_) {}
+    }
+    [el.btnToggleFlash, el.btnVideoFlash].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle("is-torch-unsupported", explicitlyUnsupported);
+      btn.title = isFront
+        ? "Flash tidak tersedia di kamera depan"
+        : (explicitlyUnsupported ? "Perangkat tidak mendukung flash/torch" : "Flash / Torch Kamera");
+    });
+    updateTorchButtonsUI();
+  }
+
+  function turnOffTorchOnStream(stream) {
+    if (torchEnabled) {
+      const track = getLiveVideoTrackFromStream(stream);
+      if (track && typeof track.applyConstraints === "function") {
+        try {
+          const p = track.applyConstraints({ advanced: [{ torch: false }] });
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch (_) {}
+      }
+    }
+    torchEnabled = false;
+    updateTorchButtonsUI();
+  }
+
+  async function toggleTorch() {
+    const { stream, facing } = getActiveStreamAndFacing();
+    const track = getLiveVideoTrackFromStream(stream);
+    if (!track) {
+      toast("Aktifkan kamera dulu untuk menyalakan flash.", 1800);
+      return;
+    }
+    if (facing === "user") {
+      toast("Flash tidak tersedia di kamera depan.", 1800);
+      return;
+    }
+    if (typeof track.getCapabilities === "function") {
+      try {
+        const caps = track.getCapabilities();
+        if (caps && "torch" in caps && !caps.torch) {
+          toast("Perangkat tidak mendukung flash/torch pada kamera ini.", 2200);
+          return;
+        }
+      } catch (_) {}
+    }
+    const next = !torchEnabled;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] });
+      torchEnabled = next;
+      updateTorchButtonsUI();
+      toast(torchEnabled ? "Flash menyala" : "Flash mati", 1100);
+    } catch (_) {
+      torchEnabled = false;
+      updateTorchButtonsUI();
+      toast("Flash/torch tidak didukung browser atau perangkat ini.", 2400);
+    }
+  }
+
   function schedulePhotoLoop() {
     if (!photoHiddenVideoEl || !photoMediaStream || photoLoopPaused) return;
     if (photoRafId) cancelAnimationFrame(photoRafId);
@@ -752,8 +874,12 @@
   function drawPhotoLoopStep() {
     photoRafId = null;
     if (!photoHiddenVideoEl || !photoMediaStream || photoLoopPaused) return;
-    const vw = photoHiddenVideoEl.videoWidth || 1280;
-    const vh = photoHiddenVideoEl.videoHeight || 720;
+    if (photoHiddenVideoEl.readyState < 2 || !photoHiddenVideoEl.videoWidth || !photoHiddenVideoEl.videoHeight) {
+      photoRafId = requestAnimationFrame(drawPhotoLoopStep);
+      return;
+    }
+    const vw = photoHiddenVideoEl.videoWidth;
+    const vh = photoHiddenVideoEl.videoHeight;
     const vp = el.photoStageViewport;
     const viewW = vp ? vp.clientWidth : el.photoLiveCanvas.clientWidth;
     const viewH = vp ? vp.clientHeight : el.photoLiveCanvas.clientHeight;
@@ -1189,6 +1315,7 @@
     el.photoPreviewCanvas.hidden = true;
     el.photoLiveCanvas.hidden = false;
     el.btnSnapPhoto.disabled = false;
+    syncTorchAvailabilityForTrack(getLiveVideoTrackFromStream(photoMediaStream), photoFacingMode);
     setPhotoCamFullscreen(true);
     schedulePhotoLoop();
     return true;
@@ -1202,8 +1329,12 @@
       photoRafId = null;
     }
     if (photoMediaStream) {
+      turnOffTorchOnStream(photoMediaStream);
       photoMediaStream.getTracks().forEach((t) => t.stop());
       photoMediaStream = null;
+    } else if (torchEnabled && currentTab !== "video") {
+      torchEnabled = false;
+      updateTorchButtonsUI();
     }
     if (photoHiddenVideoEl) {
       photoHiddenVideoEl.srcObject = null;
@@ -1349,6 +1480,29 @@
     }
   }
 
+  // ---------------- Switch Cepat HUD Foto -> Mode Rekam Video (V2 r2) ----------------
+  async function switchPhotoCamToVideoMode() {
+    if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
+    const hadPhotoCam = Boolean(photoMediaStream);
+    facingMode = photoFacingMode;
+    if (el.btnHudSwitchVideo) el.btnHudSwitchVideo.disabled = true;
+    if (el.btnSwitchPhotoFacing) el.btnSwitchPhotoFacing.disabled = true;
+    try {
+      toast("Beralih ke Mode Rekam Video…", 1300);
+      switchTab("video");
+      if (hadPhotoCam) {
+        // Jeda singkat agar driver kamera Android/ColorOS melepas handle sebelum buka ulang + audio
+        await new Promise((resolve) => setTimeout(resolve, 140));
+      }
+      if (currentTab === "video") {
+        await startCameraStream();
+      }
+    } finally {
+      if (el.btnHudSwitchVideo) el.btnHudSwitchVideo.disabled = false;
+      if (el.btnSwitchPhotoFacing) el.btnSwitchPhotoFacing.disabled = false;
+    }
+  }
+
   // ---------------- Mode VIDEO ----------------
   async function startCameraStream() {
     stopPhotoCameraStream(false);
@@ -1390,14 +1544,20 @@
     el.videoLiveCanvas.hidden = false;
     el.btnStartCam.hidden = true;
     el.btnRecordToggle.hidden = false;
+    if (el.btnVideoFlash) el.btnVideoFlash.hidden = false;
     el.btnSwitchFacing.hidden = false;
     el.btnStopCam.hidden = false;
+    syncTorchAvailabilityForTrack(getLiveVideoTrackFromStream(mediaStream), facingMode);
     currentVideoCode = window.WDHWatermark.generateVerifyCode(new Date());
 
     const drawLoop = () => {
       if (!hiddenVideoEl || !mediaStream) return;
-      const vw = hiddenVideoEl.videoWidth || 1280;
-      const vh = hiddenVideoEl.videoHeight || 720;
+      if (hiddenVideoEl.readyState < 2 || !hiddenVideoEl.videoWidth || !hiddenVideoEl.videoHeight) {
+        rafId = requestAnimationFrame(drawLoop);
+        return;
+      }
+      const vw = hiddenVideoEl.videoWidth;
+      const vh = hiddenVideoEl.videoHeight;
       if (el.videoLiveCanvas.width !== vw || el.videoLiveCanvas.height !== vh) {
         el.videoLiveCanvas.width = vw;
         el.videoLiveCanvas.height = vh;
@@ -1450,8 +1610,12 @@
       mediaRecorder.stop();
     }
     if (mediaStream) {
+      turnOffTorchOnStream(mediaStream);
       mediaStream.getTracks().forEach((t) => t.stop());
       mediaStream = null;
+    } else if (torchEnabled && currentTab === "video") {
+      torchEnabled = false;
+      updateTorchButtonsUI();
     }
     if (hiddenVideoEl) {
       hiddenVideoEl.srcObject = null;
@@ -1462,6 +1626,7 @@
     el.recBadge.hidden = true;
     el.btnRecordToggle.textContent = "● Mulai Rekam";
     el.btnRecordToggle.hidden = true;
+    if (el.btnVideoFlash) el.btnVideoFlash.hidden = true;
     el.btnSwitchFacing.hidden = true;
     el.btnStopCam.hidden = true;
     el.btnStartCam.hidden = false;
@@ -2264,10 +2429,9 @@
     if (el.btnHudSettings) {
       el.btnHudSettings.addEventListener("click", openSettings);
     }
-    if (el.btnHudNativeCam) {
-      el.btnHudNativeCam.addEventListener("click", () => {
-        if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
-        el.nativeCameraInput.click();
+    if (el.btnHudSwitchVideo) {
+      el.btnHudSwitchVideo.addEventListener("click", () => {
+        switchPhotoCamToVideoMode();
       });
     }
     if (el.btnHudLastThumb) {
@@ -2285,10 +2449,13 @@
     el.btnStartPhotoCam.addEventListener("click", () => startPhotoCameraStream(false, false));
     el.btnSnapPhoto.addEventListener("click", () => captureLivePhoto());
     el.btnSwitchPhotoFacing.addEventListener("click", () => {
+      if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
       photoFacingMode = photoFacingMode === "environment" ? "user" : "environment";
       startPhotoCameraStream(false, true);
     });
     el.btnStopPhotoCam.addEventListener("click", () => stopPhotoCameraStream(true, false));
+    if (el.btnToggleFlash) el.btnToggleFlash.addEventListener("click", () => toggleTorch());
+    if (el.btnVideoFlash) el.btnVideoFlash.addEventListener("click", () => toggleTorch());
     el.photoResultOverlay.addEventListener("click", () => dismissPhotoOverlay(false));
 
     el.btnTakePhoto.addEventListener("click", () => {
@@ -2643,7 +2810,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261227-2-r1").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261227-2-r5").catch(() => {});
     });
   }
 
@@ -2658,4 +2825,147 @@
   refreshStatusAndHistory();
   tryAutoStartPhotoCamera();
   registerSw();
+})();
+
+/* === V2-r5 (build 20261227-2-r5): Second-Tick Hook & Auto-Rotation === */
+(function initV2R5RuntimeHooks() {
+  const BUILD_TAG = "20261227-2-r5";
+  window.__SATURN_BUILD__ = BUILD_TAG;
+
+  // Offscreen cache metadata & 1-second aligned tick hook (berhenti saat tab tersembunyi)
+  window.__SATURN_OFFSCREEN_CACHE__ = {
+    enabled: typeof OffscreenCanvas !== "undefined",
+    lastTickSecond: -1,
+    version: BUILD_TAG
+  };
+
+  let tickTimer = null;
+  function alignSecondTick() {
+    if (tickTimer) {
+      clearTimeout(tickTimer);
+      tickTimer = null;
+    }
+    if (document.visibilityState === "hidden") return;
+    const now = Date.now();
+    const sec = Math.floor(now / 1000);
+    if (sec !== window.__SATURN_OFFSCREEN_CACHE__.lastTickSecond) {
+      window.__SATURN_OFFSCREEN_CACHE__.lastTickSecond = sec;
+      document.dispatchEvent(new CustomEvent("saturn:second-tick", { detail: { timestamp: now, second: sec } }));
+    }
+    const delay = 1000 - (now % 1000) + 5;
+    tickTimer = setTimeout(alignSecondTick, delay);
+  }
+
+  // Auto-Rotation Handler:
+  // - Saat viewport/OS sudah landscape (auto-rotate HP aktif), --saturn-rot-deg = 0deg
+  //   sehingga ikon kamera tetap tegak normal (tidak miring -90deg).
+  // - Saat layar dikunci potret tetapi HP dimiringkan fisik, devicemotion memutar ikon
+  //   agar tetap tegak terhadap mata pengguna.
+  let currentAngle = 0;
+  let currentMode = "portrait";
+  let lockedTiltDeg = 0;
+  let lastUiCounterDeg = null;
+
+  function normalizeAngle(deg) {
+    const n = ((Number(deg) || 0) % 360 + 360) % 360;
+    if (n === 90) return 90;
+    if (n === 270) return -90;
+    if (n === 180) return 180;
+    return 0;
+  }
+
+  function applyOrientationState(angle, mode, uiCounterDeg) {
+    if (
+      angle === currentAngle &&
+      mode === currentMode &&
+      uiCounterDeg === lastUiCounterDeg &&
+      window.__SATURN_ORIENTATION__
+    ) {
+      return;
+    }
+    currentAngle = angle;
+    currentMode = mode;
+    lastUiCounterDeg = uiCounterDeg;
+
+    document.documentElement.style.setProperty("--saturn-rot-deg", uiCounterDeg + "deg");
+    document.body.classList.toggle("is-landscape", mode === "landscape");
+    document.body.classList.toggle("is-portrait", mode === "portrait");
+
+    window.__SATURN_ORIENTATION__ = {
+      angle,
+      mode,
+      uiCounterDeg,
+      updatedAt: Date.now()
+    };
+    document.dispatchEvent(
+      new CustomEvent("saturn:orientation-change", { detail: window.__SATURN_ORIENTATION__ })
+    );
+  }
+
+  function detectFromScreenOrWindow() {
+    let angle = 0;
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number") {
+      angle = normalizeAngle(window.screen.orientation.angle);
+    } else if (typeof window.orientation === "number") {
+      angle = normalizeAngle(window.orientation);
+    } else {
+      angle = window.innerWidth > window.innerHeight ? 90 : 0;
+    }
+    const isViewportLandscape = window.innerWidth > window.innerHeight || Math.abs(angle) === 90;
+    const mode = isViewportLandscape ? "landscape" : "portrait";
+    const uiCounterDeg = mode === "landscape" ? 0 : lockedTiltDeg;
+    applyOrientationState(angle, mode, uiCounterDeg);
+  }
+
+  function onDeviceMotion(ev) {
+    const g = ev && ev.accelerationIncludingGravity;
+    if (!g || typeof g.x !== "number" || typeof g.y !== "number") return;
+    if (window.innerWidth > window.innerHeight) {
+      if (lockedTiltDeg !== 0) {
+        lockedTiltDeg = 0;
+        detectFromScreenOrWindow();
+      }
+      return;
+    }
+    const planar = Math.hypot(g.x, g.y);
+    if (planar < 5.5) return;
+
+    let nextTilt = lockedTiltDeg;
+    if (Math.abs(g.x) > Math.abs(g.y) * 1.45) {
+      nextTilt = g.x > 0 ? 90 : -90;
+    } else if (Math.abs(g.y) > Math.abs(g.x) * 1.45) {
+      nextTilt = 0;
+    }
+    if (nextTilt !== lockedTiltDeg) {
+      lockedTiltDeg = nextTilt;
+      detectFromScreenOrWindow();
+    }
+  }
+
+  function boot() {
+    alignSecondTick();
+    document.addEventListener("visibilitychange", alignSecondTick);
+
+    detectFromScreenOrWindow();
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === "function") {
+      window.screen.orientation.addEventListener("change", () => {
+        lockedTiltDeg = 0;
+        detectFromScreenOrWindow();
+      });
+    }
+    window.addEventListener("orientationchange", () => {
+      lockedTiltDeg = 0;
+      detectFromScreenOrWindow();
+    });
+    window.addEventListener("resize", detectFromScreenOrWindow);
+    if ("DeviceMotionEvent" in window && typeof window.DeviceMotionEvent.requestPermission !== "function") {
+      window.addEventListener("devicemotion", onDeviceMotion, { passive: true });
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
 })();

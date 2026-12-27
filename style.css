@@ -1,4 +1,4 @@
-/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r1) */
+/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r5) */
 :root {
   --bg-deep: #04161a;
   --bg-surface: #072227;
@@ -1095,7 +1095,8 @@ body {
 
 
 /* =========================================================================
-   V2 r1 — Mode Kamera Live Layar Penuh Edge-to-Edge, Shutter Bulat, Share WA
+   V2 r2 — Mode Kamera Live Layar Penuh Edge-to-Edge, Shutter Bulat, Share WA
+   (Flip kamera di bar atas kanan, tombol mode Rekam Video di dock kanan bawah)
    ========================================================================= */
 .photo-stage-viewport {
   position: relative;
@@ -1182,15 +1183,29 @@ body.is-photo-cam-active .toast {
 }
 
 .cam-hud-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.cam-hud-left {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
+  justify-self: start;
+  gap: 4px;
+}
+
+.cam-hud-row > #btnHudAspect {
+  justify-self: center;
 }
 
 .cam-hud-right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
   gap: 4px;
 }
 
@@ -1199,8 +1214,8 @@ body.is-photo-cam-active .toast {
   background: transparent;
   border: none;
   color: #f1f5f9;
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -1213,6 +1228,20 @@ body.is-photo-cam-active .toast {
 .cam-hud-icon-btn:active {
   background: rgba(255, 255, 255, 0.14);
   transform: scale(0.92);
+}
+
+.cam-hud-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cam-hud-flip-btn {
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.18s ease;
+}
+
+.cam-hud-flip-btn:active {
+  background: rgba(255, 255, 255, 0.14);
+  transform: scale(0.9) rotate(90deg);
 }
 
 .cam-hud-aspect {
@@ -1395,8 +1424,29 @@ body.is-photo-cam-active .toast {
 }
 
 .cam-dock-icon-btn:active {
-  transform: scale(0.9) rotate(45deg);
+  transform: scale(0.92);
   background: rgba(255, 255, 255, 0.2);
+}
+
+.cam-dock-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cam-dock-icon-btn.is-video-switch {
+  border-color: rgba(251, 113, 133, 0.38);
+}
+
+.cam-dock-icon-btn.is-video-switch:hover,
+.cam-dock-icon-btn.is-video-switch:focus-visible {
+  border-color: rgba(251, 113, 133, 0.78);
+  color: #fecdd3;
+  outline: none;
+}
+
+.cam-dock-icon-btn.is-video-switch:active {
+  background: rgba(225, 29, 72, 0.28);
+  border-color: rgba(251, 113, 133, 0.9);
 }
 
 /* Header Foto Terbaru + Tombol Share WA teks hijau polos tanpa kartu */
@@ -1438,4 +1488,181 @@ body.is-photo-cam-active .toast {
 .btn-wa-text .wa-icon {
   display: block;
   flex-shrink: 0;
+}
+
+
+/* =========================================================================
+   V2 r5 (build 20261227-2-r5) — Flash/Torch HUD, Auto-Rotation & Landscape
+   ========================================================================= */
+:root {
+  --saturn-rot-deg: 0deg;
+}
+
+@supports (min-height: 100dvh) {
+  body {
+    min-height: 100dvh;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
+  }
+}
+
+/* Ukuran ikon top HUD sedikit kompak di layar sangat sempit (320px–360px) */
+@media (max-width: 380px) {
+  .cam-hud-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .cam-hud-aspect {
+    padding: 6px 12px;
+    min-width: 64px;
+  }
+}
+
+/* Tombol Flash / Torch di HUD Kamera Live Foto & bar Rekam Video */
+.cam-hud-flash-btn .flash-slash,
+.btn-video-flash .flash-slash {
+  opacity: 0.9;
+}
+
+.cam-hud-flash-btn[aria-pressed="true"],
+.cam-hud-flash-btn.is-torch-on {
+  background: rgba(250, 204, 21, 0.22);
+  box-shadow: inset 0 0 0 1.5px rgba(250, 204, 21, 0.72), 0 0 12px rgba(250, 204, 21, 0.28);
+  color: #facc15;
+}
+
+.cam-hud-flash-btn[aria-pressed="true"] .flash-bolt,
+.cam-hud-flash-btn.is-torch-on .flash-bolt,
+.btn-video-flash[aria-pressed="true"] .flash-bolt,
+.btn-video-flash.is-torch-on .flash-bolt {
+  fill: #facc15;
+  stroke: #facc15;
+}
+
+.cam-hud-flash-btn[aria-pressed="true"] .flash-slash,
+.cam-hud-flash-btn.is-torch-on .flash-slash,
+.btn-video-flash[aria-pressed="true"] .flash-slash,
+.btn-video-flash.is-torch-on .flash-slash {
+  display: none;
+}
+
+.cam-hud-flash-btn.is-torch-unsupported,
+.btn-video-flash.is-torch-unsupported {
+  opacity: 0.42;
+}
+
+.btn-video-flash[aria-pressed="true"],
+.btn-video-flash.is-torch-on {
+  color: #facc15;
+}
+
+/* Counter-rotation hanya pada SVG/gambar ikon (tidak dobel ke tombol, tidak memiringkan pill Penuh/Asli).
+   Saat viewport sudah landscape, JS menyetel --saturn-rot-deg ke 0deg. */
+.cam-hud-icon-btn svg,
+.cam-dock-icon-btn svg,
+.cam-last-thumb img,
+.btn-video-flash svg {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: rotate(var(--saturn-rot-deg));
+}
+
+/* Tata letak layar penuh saat HP miring (Landscape):
+   Top bar ramping 1 baris + viewport maksimal + shutter dock vertikal kanan */
+@media (orientation: landscape) and (max-height: 600px) {
+  body.is-photo-cam-active .toast {
+    top: calc(54px + env(safe-area-inset-top, 0px));
+  }
+
+  .stage-card.is-fullscreen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "hudtop hudtop"
+      "viewport hudbottom";
+  }
+
+  .stage-card.is-fullscreen .cam-hud-top {
+    grid-area: hudtop;
+    position: relative;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding:
+      max(4px, env(safe-area-inset-top, 0px))
+      max(12px, env(safe-area-inset-right, 0px))
+      4px
+      max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  .stage-card.is-fullscreen .cam-hud-row {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stage-card.is-fullscreen .cam-hud-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .stage-card.is-fullscreen .cam-hud-chips {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 360px;
+    gap: 6px;
+  }
+
+  .stage-card.is-fullscreen .cam-hud-custom-row {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 6px max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px));
+    background: rgba(2, 10, 12, 0.96);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    z-index: 30;
+  }
+
+  .stage-card.is-fullscreen .photo-stage-viewport {
+    grid-area: viewport;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .stage-card.is-fullscreen .cam-hud-bottom {
+    grid-area: hudbottom;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: space-between;
+    width: auto;
+    border-top: none;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding:
+      14px
+      max(14px, env(safe-area-inset-right, 0px))
+      max(14px, env(safe-area-inset-bottom, 0px))
+      14px;
+    gap: 14px;
+  }
+
+  .stage-card.is-fullscreen .cam-dock-slot {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .container {
+    padding-left: max(env(safe-area-inset-left, 0px), 8px);
+    padding-right: max(env(safe-area-inset-right, 0px), 8px);
+  }
+  .mode-tab {
+    padding: 8px 10px;
+    font-size: 0.9rem;
+  }
 }
