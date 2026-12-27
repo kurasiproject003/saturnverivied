@@ -1,4 +1,4 @@
-/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (Borderless Buttons) */
+/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V1 r10) */
 :root {
   --bg-deep: #04161a;
   --bg-surface: #072227;
@@ -211,34 +211,32 @@ body {
   border-bottom-color: var(--gold);
 }
 
-/* Quick switch preset watermark (selaras V68 kamera.html) */
-.wm-quick-switch {
+/* Quick preset chips */
+.preset-chips {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  font-size: 0.8rem;
-}
-
-.wm-quick-label {
-  color: var(--text-muted);
-  font-weight: 600;
+  gap: 8px 12px;
+  margin-top: 4px;
 }
 
 .wm-chip {
   appearance: none;
   background: transparent;
   border: none;
-  border-bottom: 2px solid transparent;
-  padding: 5px 2px;
-  font: 600 0.82rem/1 var(--font-ui);
-  color: var(--text-muted);
+  border-bottom: 1.5px solid rgba(0, 229, 255, 0.35);
+  padding: 4px 2px;
+  font: 600 0.74rem/1 var(--font-ui);
+  color: var(--cyan);
   cursor: pointer;
+  letter-spacing: 0.02em;
 }
 
+.wm-chip:hover,
+.wm-chip:focus-visible,
 .wm-chip.is-active {
-  color: var(--cyan);
-  border-bottom-color: var(--cyan);
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+  outline: none;
 }
 
 /* Input lapangan ringkas */
@@ -327,6 +325,103 @@ body {
   margin-bottom: 6px;
 }
 
+/* Kilatan rana halus */
+.shutter-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.shutter-flash.is-flashing {
+  animation: wdhShutterFlash 180ms ease-out forwards;
+}
+
+@keyframes wdhShutterFlash {
+  0% { opacity: 0.8; }
+  100% { opacity: 0; }
+}
+
+/* Overlay Guard hasil foto (1,5 detik tahan double-tap; tap-to-dismiss setelah 400ms) */
+.capture-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  background: #010709;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.capture-overlay img {
+  width: 100%;
+  height: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  display: block;
+}
+
+.capture-overlay-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(transparent, rgba(2, 10, 12, 0.94) 36%);
+  padding: 20px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.capture-overlay-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.capture-overlay-meta strong {
+  font: 700 0.86rem/1 var(--font-mono);
+  color: var(--gold);
+}
+
+.capture-overlay-meta span {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.capture-overlay-progress {
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.capture-overlay-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--gold));
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+
+.capture-overlay-fill.is-running {
+  animation: wdhGuardCountdown 1500ms linear forwards;
+}
+
+@keyframes wdhGuardCountdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
 .rec-badge {
   position: absolute;
   top: 12px;
@@ -349,7 +444,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px 18px;
+  gap: 10px 16px;
   padding: 4px 0;
 }
 
@@ -371,6 +466,12 @@ body {
 .btn-primary:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.btn-primary.is-shutter {
+  background: linear-gradient(135deg, #00e5ff, #0ea5e9);
+  color: #03151a;
+  box-shadow: 0 4px 20px rgba(0, 229, 255, 0.34);
 }
 
 .btn-primary.is-record {
@@ -547,6 +648,14 @@ body {
   accent-color: var(--gold);
 }
 
+.slider-scale-hints {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-top: -2px;
+}
+
 .toggle-line {
   display: flex;
   align-items: center;
@@ -609,7 +718,6 @@ body {
 
 /* View helper */
 [hidden] { display: none !important; }
-
 
 /* Field Personil full-width di atas Area & Keterangan */
 .field-span-full {
@@ -829,7 +937,7 @@ body {
   font-size: 0.84rem;
 }
 
-/* Modal Lightbox Foto Terbaru (Perbesar / Share WA / Hapus) */
+/* Modal Lightbox Foto Terbaru (Perbesar / Unduh / Share WA / Hapus) */
 .lightbox-backdrop {
   position: fixed;
   inset: 0;
