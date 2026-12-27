@@ -1485,3 +1485,49 @@ body.is-photo-cam-active .toast {
   display: block;
   flex-shrink: 0;
 }
+
+/* === V2-r3 (build 20261227-2-r3): Edge-to-edge & Flash/Torch === */
+@supports (min-height: 100dvh) {
+  body {
+    min-height: 100dvh;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
+  }
+}
+#btnToggleFlash[aria-pressed="true"] {
+  background: rgba(255, 208, 0, 0.22);
+  border-color: rgba(255, 208, 0, 0.65);
+  color: #ffe066;
+}
+.mode-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+@media (max-width: 520px) {
+  .container {
+    padding-left: max(env(safe-area-inset-left, 0px), 8px);
+    padding-right: max(env(safe-area-inset-right, 0px), 8px);
+  }
+  .mode-tab {
+    padding: 8px 10px;
+    font-size: 0.9rem;
+  }
+}
+
+/* === V2-r4 (build 20261227-2-r4): Auto Rotation HUD === */
+:root {
+  --saturn-rot-deg: 0deg;
+}
+.cam-hud-icon-btn svg,
+.cam-dock-icon-btn svg,
+#btnToggleFlash,
+#btnHudAspect {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: rotate(var(--saturn-rot-deg));
+}
+body.is-landscape .stage-card.is-fullscreen .cam-hud-bottom {
+  padding-top: 10px;
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 10px);
+}

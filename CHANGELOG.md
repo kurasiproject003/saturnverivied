@@ -1,3 +1,16 @@
+## V2-r4 (`build 20261227-2-r4`) — 2026-12-27
+- **Auto Rotation (Sensor & Screen Orientation)**: Deteksi otomatis orientasi *portrait* / *landscape* (`screen.orientation`, `deviceorientation`, & `resize` fallback) serta rotasi halus ikon HUD kamera (`--saturn-rot-deg`) agar tetap nyaman dibaca saat HP diputar.
+- **Penyempurnaan Canvas & Metadata**: Mengekspos `window.__SATURN_ORIENTATION__` (sudut `0°`, `90°`, `-90°`, `180°` dan label `portrait`/`landscape`) serta event `saturn:orientation-change` untuk memudahkan sinkronisasi watermark.
+- **Versi & Cache**: Dinaikkan ke `build 20261227-2-r4` dengan `CACHE_NAME` `watermark-saturnverfied-v2-20261227-r4`.
+- **Skema Firestore & Sync**: Tetap menggunakan basis aturan sinkronisasi **V2-r2** tanpa perubahan skema.
+
+## V2-r3 (`build 20261227-2-r3`) — 2026-12-27
+- **Flash / Torch Kamera**: Menambahkan tombol `⚡ Flash` (`#btnToggleFlash`) dengan dukungan `MediaStreamTrack.applyConstraints({ advanced: [{ torch }] })` serta fallback aman untuk perangkat tanpa lampu kilat.
+- **Sinkronisasi Watermark Video**: Penyelarasan detak detik (*1s tick*) agar stempel waktu pada rekaman video berjalan mulus tanpa *drift*.
+- **Offscreen Cache Optimization**: Menyiapkan hook *offscreen canvas cache* ringan agar proses *rendering* watermark selama perekaman lebih hemat CPU/memori.
+- **Edge-to-Edge & Dock Kontrol**: Penyempurnaan CSS *viewport* layar penuh (`100dvh`), *safe-area inset*, *dock* kontrol bawah yang responsif, dan navigasi *switch* mode foto/video.
+- **Skema Firestore & Sync**: Tetap menggunakan basis aturan sinkronisasi **V2-r2** tanpa perubahan skema.
+
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
 ## V2 r2 — 2026-12-27 (Build: 20261227-2-r2)

@@ -2674,7 +2674,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261227-2-r2").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261227-2-r4").catch(() => {});
     });
   }
 
@@ -2689,4 +2689,160 @@
   refreshStatusAndHistory();
   tryAutoStartPhotoCamera();
   registerSw();
+})();
+
+/* === V2-r3 (build 20261227-2-r3): Flash/Torch & 1s Tick Watermark Sync === */
+(function initV2R3Enhancements() {
+  const BUILD_TAG = "20261227-2-r3";
+  window.__SATURN_BUILD__ = BUILD_TAG;
+
+  let torchEnabled = false;
+  function getActiveVideoTrack() {
+    const videos = document.querySelectorAll("video");
+    for (const v of videos) {
+      const stream = v.srcObject;
+      if (stream && typeof stream.getVideoTracks === "function") {
+        const track = stream.getVideoTracks().find((t) => t.readyState === "live");
+        if (track) return track;
+      }
+    }
+    return null;
+  }
+
+  async function toggleTorch() {
+    const btn = document.getElementById("btnToggleFlash");
+    const track = getActiveVideoTrack();
+    if (!track) {
+      if (btn) btn.title = "Kamera belum aktif";
+      return;
+    }
+    const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : {};
+    if (!caps || !("torch" in caps)) {
+      if (btn) {
+        btn.disabled = true;
+        btn.title = "Perangkat tidak mendukung flash/torch";
+      }
+      return;
+    }
+    try {
+      torchEnabled = !torchEnabled;
+      await track.applyConstraints({ advanced: [{ torch: torchEnabled }] });
+      if (btn) {
+        btn.setAttribute("aria-pressed", String(torchEnabled));
+        btn.textContent = torchEnabled ? "⚡ Flash ON" : "⚡ Flash";
+      }
+    } catch (err) {
+      torchEnabled = false;
+      if (btn) btn.setAttribute("aria-pressed", "false");
+    }
+  }
+
+  // Offscreen cache metadata & 1-second aligned tick hook
+  window.__SATURN_OFFSCREEN_CACHE__ = {
+    enabled: typeof OffscreenCanvas !== "undefined",
+    lastTickSecond: -1,
+    version: BUILD_TAG
+  };
+
+  function alignSecondTick() {
+    const now = Date.now();
+    const sec = Math.floor(now / 1000);
+    if (sec !== window.__SATURN_OFFSCREEN_CACHE__.lastTickSecond) {
+      window.__SATURN_OFFSCREEN_CACHE__.lastTickSecond = sec;
+      document.dispatchEvent(new CustomEvent("saturn:second-tick", { detail: { timestamp: now, second: sec } }));
+    }
+    const delay = 1000 - (now % 1000) + 5;
+    setTimeout(alignSecondTick, delay);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      const btn = document.getElementById("btnToggleFlash");
+      if (btn) btn.addEventListener("click", toggleTorch);
+      alignSecondTick();
+    });
+  } else {
+    const btn = document.getElementById("btnToggleFlash");
+    if (btn) btn.addEventListener("click", toggleTorch);
+    alignSecondTick();
+  }
+})();
+
+/* === V2-r4 (build 20261227-2-r4): Auto Rotation Handler === */
+(function initV2R4AutoRotation() {
+  const BUILD_TAG = "20261227-2-r4";
+  window.__SATURN_BUILD__ = BUILD_TAG;
+
+  let currentAngle = 0;
+  let currentMode = "portrait";
+
+  function normalizeAngle(deg) {
+    if (deg === 90 || deg === -270) return 90;
+    if (deg === -90 || deg === 270) return -90;
+    if (deg === 180 || deg === -180) return 180;
+    return 0;
+  }
+
+  function applyOrientation(angle) {
+    const norm = normalizeAngle(angle);
+    const mode = Math.abs(norm) === 90 ? "landscape" : "portrait";
+    if (norm === currentAngle && mode === currentMode && window.__SATURN_ORIENTATION__) return;
+    currentAngle = norm;
+    currentMode = mode;
+
+    // Putar balik ikon HUD agar tetap tegak saat HP dimiringkan
+    const uiCounterDeg = -norm;
+    document.documentElement.style.setProperty("--saturn-rot-deg", uiCounterDeg + "deg");
+    document.body.classList.toggle("is-landscape", mode === "landscape");
+    document.body.classList.toggle("is-portrait", mode === "portrait");
+
+    window.__SATURN_ORIENTATION__ = {
+      angle: norm,
+      mode,
+      uiCounterDeg,
+      updatedAt: Date.now()
+    };
+    document.dispatchEvent(new CustomEvent("saturn:orientation-change", { detail: window.__SATURN_ORIENTATION__ }));
+  }
+
+  function detectFromScreenOrWindow() {
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number") {
+      applyOrientation(window.screen.orientation.angle);
+      return;
+    }
+    if (typeof window.orientation === "number") {
+      applyOrientation(window.orientation);
+      return;
+    }
+    const isLand = window.innerWidth > window.innerHeight;
+    applyOrientation(isLand ? 90 : 0);
+  }
+
+  function onDeviceOrientation(ev) {
+    // Hanya fallback halus jika screen.orientation terkunci pada portrait
+    if (typeof ev.gamma !== "number" || typeof ev.beta !== "number") return;
+    if (Math.abs(ev.gamma) > 55 && Math.abs(ev.beta) < 40) {
+      applyOrientation(ev.gamma > 0 ? 90 : -90);
+    } else if (Math.abs(ev.beta) > 50 && Math.abs(ev.gamma) < 35) {
+      applyOrientation(0);
+    }
+  }
+
+  function bootRotation() {
+    detectFromScreenOrWindow();
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === "function") {
+      window.screen.orientation.addEventListener("change", detectFromScreenOrWindow);
+    }
+    window.addEventListener("orientationchange", detectFromScreenOrWindow);
+    window.addEventListener("resize", detectFromScreenOrWindow);
+    if ("DeviceOrientationEvent" in window && typeof window.DeviceOrientationEvent.requestPermission !== "function") {
+      window.addEventListener("deviceorientation", onDeviceOrientation, { passive: true });
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootRotation);
+  } else {
+    bootRotation();
+  }
 })();
