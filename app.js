@@ -133,7 +133,7 @@
         const customPerson = (localStorage.getItem("wdh_wm_custom_person_v1") || "").trim();
         return {
           template: LOCKED_TEMPLATE,
-          panelAlpha: core.getPanelAlpha(),
+          panelAlpha: 0,
           helmetAlpha: 0,
           cardScale: core.getCardScale(),
           headerTitle: core.getHeaderTitle(),
@@ -153,7 +153,7 @@
       },
       applySettings: (patch = {}) => {
         if (patch.headerTitle !== undefined) core.setHeaderTitle(patch.headerTitle);
-        if (patch.panelAlpha !== undefined) core.setPanelAlpha(patch.panelAlpha);
+        if (patch.panelAlpha !== undefined && typeof core.setPanelAlpha === "function") core.setPanelAlpha(0);
         if (patch.cardScale !== undefined) core.setCardScale(patch.cardScale);
         if (patch.showTopLogo !== undefined && typeof core.setShowTopLogo === "function") core.setShowTopLogo(Boolean(patch.showTopLogo));
         if (patch.topLogoScale !== undefined && typeof core.setTopLogoScale === "function") core.setTopLogoScale(patch.topLogoScale);
@@ -333,8 +333,6 @@
     btnCloseSettingsX: $("btnCloseSettingsX"),
     wmHeaderTitleInput: $("wmHeaderTitleInput"),
     btnResetHeaderTitle: $("btnResetHeaderTitle"),
-    panelAlphaRange: $("panelAlphaRange"),
-    panelAlphaVal: $("panelAlphaVal"),
     cardScaleRange: $("cardScaleRange"),
     cardScaleVal: $("cardScaleVal"),
     toggleShowTopLogo: $("toggleShowTopLogo"),
@@ -342,10 +340,13 @@
     topLogoScaleVal: $("topLogoScaleVal"),
     toggleShowAddress: $("toggleShowAddress"),
     inputCustomAddress: $("inputCustomAddress"),
+    inputAddressSearch: $("inputAddressSearch"),
+    btnFindNearbyAddress: $("btnFindNearbyAddress"),
+    addressSearchStatus: $("addressSearchStatus"),
+    addressSearchResults: $("addressSearchResults"),
     toggleShowCoords: $("toggleShowCoords"),
     inputCustomCoords: $("inputCustomCoords"),
     btnRefreshGps: $("btnRefreshGps"),
-    btnParseGmaps: $("btnParseGmaps"),
     btnResetSwCache: $("btnResetSwCache"),
     btnSignOut: $("btnSignOut"),
     btnCancelSettings: $("btnCancelSettings"),
@@ -360,8 +361,10 @@
 
   const NOTE_STORAGE_KEY = "wdh_saturn_last_note_v1";
   const PERSON_STORAGE_KEY = "wdh_wm_custom_person_v1";
+  const DEFAULT_AREA = "Gedung InKes";
+  const AREA_DEFAULT_MIGRATION_KEY = "wdh_area_default_r9_v1";
   const AREA_PRESETS = [
-    "Basement 1", "Basement 2", "Lt. 1", "Lt. 2", "Lt. 3", "Lt. 4",
+    "Gedung InKes", "Basement 1", "Basement 2", "Lt. 1", "Lt. 2", "Lt. 3", "Lt. 4",
     "Lt. 5", "Lt. 6", "Lt. 7", "Lt. 8", "Rooftop", "All Area"
   ];
   const NOTE_PRESETS = ["Cek Rutin"];
@@ -424,7 +427,9 @@
   let videoOrientMode = "auto"; // "auto" | "landscape" | "portrait"
   let videoEnteredFullscreen = false;
   let isProgrammaticFsExit = false;
-  let isSwitchingVideoOrient = false;
+  let fsExitSafetyTimer = null;
+  let orientSwitchSeq = 0;
+  let orientUnlockTimer = null;
   let lastOrientBtnState = "";
   let lastVideoCanvasW = 0;
   let lastVideoCanvasH = 0;
@@ -432,7 +437,11 @@
   // State Pengaturan, Riwayat & Lightbox
   let activeSettingsSnapshot = null;
   let recentObjectUrls = [];
+  const recentUrlByCode = new Map();
+  const preloadedUrlSet = new Set();
   let recentItemsCache = [];
+  let lastKnownGps = null;
+  let nearbySearchSeq = 0;
   let memoryFallbackPhotos = []; // cadangan Blob JPEG bila IndexedDB gagal
   let currentTab = "photo";
   let isRecentSelectMode = false;
@@ -452,16 +461,23 @@
   let previewDrawSeq = 0;
   let previewSwipeStartX = 0;
   let previewSwipeStartY = 0;
+  let previewSwipeStartMs = 0;
   let previewSwipePointerId = null;
   let previewSwipeTracking = false;
+  let previewSwipeHorizontal = false;
   let previewSwiped = false;
   let previewSwipedResetTimer = null;
+  let previewSlideTimer = null;
   let lightboxSwipeStartX = 0;
   let lightboxSwipeStartY = 0;
+  let lightboxSwipeStartMs = 0;
   let lightboxSwipePointerId = null;
   let lightboxSwipeTracking = false;
+  let lightboxSwipeHorizontal = false;
   let lightboxSwiped = false;
   let lightboxSwipedResetTimer = null;
+  let lightboxSlideTimer = null;
+  let lightboxActiveUrlOwnedByCache = false;
 
   function toast(msg, ms = 2600) {
     el.toastBox.textContent = msg;
@@ -954,7 +970,7 @@
 
     window.WDHWatermark.draw(ctx, pw, ph, {
       template: LOCKED_TEMPLATE,
-      panelAlpha: s.panelAlpha,
+      panelAlpha: 0,
       cardScale: s.cardScale,
       headerTitle: s.headerTitle,
       area: lm.areaVal,
@@ -984,9 +1000,27 @@
     const areaParam = params.get("area");
     if (areaParam !== null) {
       setAreaValue(areaParam);
-      try { localStorage.setItem(window.WDHWatermark.KEYS.customArea, areaParam.trim()); } catch (_) {}
+      try {
+        localStorage.setItem(window.WDHWatermark.KEYS.customArea, areaParam.trim());
+        localStorage.setItem(AREA_DEFAULT_MIGRATION_KEY, "1");
+      } catch (_) {}
     } else {
-      setAreaValue(window.WDHWatermark.getSettings().area || "");
+      let savedAreaRaw = null;
+      let migrated = false;
+      try {
+        savedAreaRaw = localStorage.getItem(window.WDHWatermark.KEYS.customArea);
+        migrated = localStorage.getItem(AREA_DEFAULT_MIGRATION_KEY) === "1";
+      } catch (_) {}
+      const savedArea = (savedAreaRaw || "").trim();
+      if (savedAreaRaw === null || (!migrated && !savedArea)) {
+        setAreaValue(DEFAULT_AREA);
+        try {
+          localStorage.setItem(window.WDHWatermark.KEYS.customArea, DEFAULT_AREA);
+          localStorage.setItem(AREA_DEFAULT_MIGRATION_KEY, "1");
+        } catch (_) {}
+      } else {
+        setAreaValue(savedArea);
+      }
     }
 
     const noteParam = params.get("note");
@@ -1007,21 +1041,20 @@
 
     const mode = params.get("mode");
     if (mode === "video") switchTab("video");
-    else if (mode === "history") switchTab("history");
   }
 
   // ---------------- Tab ----------------
   function switchTab(tab) {
-    currentTab = tab || "photo";
+    currentTab = (tab === "video") ? "video" : "photo";
     document.querySelectorAll(".mode-tab").forEach((btn) => {
       const active = btn.dataset.tab === currentTab;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
-    el.viewPhoto.hidden = currentTab !== "photo";
-    el.viewVideo.hidden = currentTab !== "video";
-    el.viewHistory.hidden = currentTab !== "history";
-    el.inputMetaSection.hidden = currentTab === "history";
+    if (el.viewPhoto) el.viewPhoto.hidden = currentTab !== "photo";
+    if (el.viewVideo) el.viewVideo.hidden = currentTab !== "video";
+    if (el.viewHistory) el.viewHistory.hidden = true;
+    if (el.inputMetaSection) el.inputMetaSection.hidden = false;
 
     if (currentTab !== "photo") {
       stopPhotoCameraStream(false);
@@ -1030,9 +1063,6 @@
       stopCameraStream();
     }
     syncVideoFullscreenUI();
-    if (currentTab === "history") {
-      renderHistory();
-    }
   }
 
   // ---------------- Overlay Guard & Sinkronisasi Setelah Overlay Tertutup ----------------
@@ -1085,7 +1115,7 @@
         try {
           await Promise.race([
             shaPromise,
-            new Promise((resolve) => setTimeout(resolve, 650))
+            new Promise((resolve) => setTimeout(resolve, 2000))
           ]);
         } catch (_) {}
       }
@@ -1097,9 +1127,8 @@
           const updated = all.find((r) => r.code === code);
           if (updated && updated.syncStatus === "synced") {
             if (lastPhoto && lastPhoto.code === code) lastPhoto.record = updated;
-            toast(`Kode ${code} tercatat di server.`, 2200);
           } else if (updated && updated.syncStatus === "needs_auth") {
-            toast("Menunggu izin Firestore guest_local / Login Google.", 3400);
+            console.warn("Kode menunggu izin Firestore / Login Google:", code);
           }
         } catch (_) {}
       }
@@ -1156,7 +1185,7 @@
 
     window.WDHWatermark.draw(ctx, outW, outH, {
       template: LOCKED_TEMPLATE,
-      panelAlpha: settings.panelAlpha,
+      panelAlpha: 0,
       cardScale: settings.cardScale,
       headerTitle: settings.headerTitle,
       area: areaVal,
@@ -1209,7 +1238,7 @@
       coords: settings.showCoords ? settings.customCoords : "",
       address: settings.showAddress ? settings.customAddress : "",
       capturedAtMs: now.getTime(),
-      capturedWib: wib.fullWib,
+      capturedWib: wib.waktuPhoto,
       wasOffline: !navigator.onLine,
       syncStatus: "pending_sync"
     };
@@ -1224,7 +1253,7 @@
         mimeType: "image/jpeg",
         area: areaVal,
         note: noteVal,
-        capturedWib: wib.fullWib
+        capturedWib: wib.waktuPhoto
       };
     }
     updateSharePhotoWaVisibility();
@@ -1256,7 +1285,7 @@
       coords: settings.showCoords ? settings.customCoords : "",
       address: settings.showAddress ? settings.customAddress : "",
       capturedAtMs: now.getTime(),
-      capturedWib: wib.fullWib
+      capturedWib: wib.waktuPhoto
     };
 
     // Simpan antrean & foto terbaru secara paralel di latar belakang
@@ -1604,77 +1633,129 @@
     if (el.videoActionRow) el.videoActionRow.classList.toggle("is-video-fs-dock", active);
   }
 
-  function exitVideoFullscreenAndUnlock() {
+  function withTimeout(promise, ms) {
+    if (!promise || typeof promise.then !== "function") return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("timeout")), ms);
+      promise.then(
+        (v) => { clearTimeout(t); resolve(v); },
+        (e) => { clearTimeout(t); reject(e); }
+      );
+    });
+  }
+
+  function setVideoOrientLockedUI(locked) {
+    if (!el.btnVideoOrient) return;
+    el.btnVideoOrient.disabled = false;
+    el.btnVideoOrient.setAttribute("aria-disabled", locked ? "true" : "false");
+    el.btnVideoOrient.classList.toggle("is-locked", Boolean(locked));
+  }
+
+  function exitVideoFullscreenAndUnlock(forcePortraitLock = false) {
+    clearTimeout(orientUnlockTimer);
     syncVideoFullscreenUI();
-    try {
-      if (window.screen && window.screen.orientation && typeof window.screen.orientation.unlock === "function") {
-        window.screen.orientation.unlock();
-      }
-    } catch (_) {}
-    if (document.fullscreenElement && videoEnteredFullscreen) {
-      isProgrammaticFsExit = true;
-      videoEnteredFullscreen = false;
-      const p = document.exitFullscreen ? document.exitFullscreen() : null;
-      if (p && typeof p.finally === "function") {
-        p.catch(() => {}).finally(() => { isProgrammaticFsExit = false; });
+
+    const unlockOrient = () => {
+      try {
+        if (window.screen && window.screen.orientation && typeof window.screen.orientation.unlock === "function") {
+          window.screen.orientation.unlock();
+        }
+      } catch (_) {}
+    };
+
+    const finishExitFs = () => {
+      if (document.fullscreenElement && (videoEnteredFullscreen || forcePortraitLock)) {
+        isProgrammaticFsExit = true;
+        videoEnteredFullscreen = false;
+        clearTimeout(fsExitSafetyTimer);
+        fsExitSafetyTimer = setTimeout(() => { isProgrammaticFsExit = false; }, 700);
+        const p = document.exitFullscreen ? document.exitFullscreen() : null;
+        if (p && typeof p.then === "function") {
+          withTimeout(p, 800)
+            .catch(() => {})
+            .finally(() => {
+              clearTimeout(fsExitSafetyTimer);
+              isProgrammaticFsExit = false;
+            });
+        } else {
+          clearTimeout(fsExitSafetyTimer);
+          isProgrammaticFsExit = false;
+        }
       } else {
-        isProgrammaticFsExit = false;
+        videoEnteredFullscreen = false;
       }
+    };
+
+    if (forcePortraitLock && window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
+      withTimeout(window.screen.orientation.lock("portrait"), 650)
+        .catch(() => {})
+        .finally(() => {
+          finishExitFs();
+          orientUnlockTimer = setTimeout(unlockOrient, 450);
+        });
     } else {
-      videoEnteredFullscreen = false;
+      unlockOrient();
+      finishExitFs();
     }
   }
 
   async function setVideoOrientationMode(nextMode, silent = false) {
-    if (isRecording || isSwitchingVideoOrient || !mediaStream) return;
-    isSwitchingVideoOrient = true;
-    try {
-      if (nextMode === "landscape") {
-        videoOrientMode = "landscape";
-        syncVideoOrientButtonUI(true);
-        syncVideoFullscreenUI();
+    if (isRecording) {
+      if (!silent) toast("Hentikan rekaman dulu sebelum mengubah orientasi.", 2400);
+      return;
+    }
+    if (!mediaStream) return;
+    const seq = ++orientSwitchSeq;
+    clearTimeout(orientUnlockTimer);
 
-        let locked = false;
-        const rootEl = document.documentElement;
-        if (!document.fullscreenElement && rootEl && typeof rootEl.requestFullscreen === "function") {
+    if (nextMode === "landscape") {
+      videoOrientMode = "landscape";
+      lastOrientBtnState = "";
+      syncVideoOrientButtonUI(true);
+      syncVideoFullscreenUI();
+
+      let locked = false;
+      const rootEl = document.documentElement;
+      if (!document.fullscreenElement && rootEl && typeof rootEl.requestFullscreen === "function") {
+        try {
+          await withTimeout(rootEl.requestFullscreen({ navigationUI: "hide" }), 800);
+          videoEnteredFullscreen = true;
+        } catch (_) {
+          if (seq !== orientSwitchSeq) return;
           try {
-            await rootEl.requestFullscreen({ navigationUI: "hide" });
+            await withTimeout(rootEl.requestFullscreen(), 700);
             videoEnteredFullscreen = true;
           } catch (_) {
-            try {
-              await rootEl.requestFullscreen();
-              videoEnteredFullscreen = true;
-            } catch (_) {
-              videoEnteredFullscreen = false;
-            }
+            videoEnteredFullscreen = false;
           }
-        }
-        if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
-          try {
-            await window.screen.orientation.lock("landscape");
-            locked = true;
-          } catch (_) {
-            locked = false;
-          }
-        }
-        if (!silent) {
-          toast(
-            locked
-              ? "Mode Landscape layar penuh aktif (1280×720)."
-              : "Mode Landscape aktif (kanvas 1280×720).",
-            2400
-          );
-        }
-      } else {
-        videoOrientMode = "portrait";
-        syncVideoOrientButtonUI(false);
-        exitVideoFullscreenAndUnlock();
-        if (!silent) {
-          toast("Mode Potret aktif.", 1800);
         }
       }
-    } finally {
-      isSwitchingVideoOrient = false;
+      if (seq !== orientSwitchSeq) return;
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
+        try {
+          await withTimeout(window.screen.orientation.lock("landscape"), 800);
+          locked = true;
+        } catch (_) {
+          locked = false;
+        }
+      }
+      if (seq !== orientSwitchSeq) return;
+      if (!silent) {
+        toast(
+          locked
+            ? "Mode Landscape layar penuh aktif (1280×720)."
+            : "Mode Landscape aktif (kanvas 1280×720).",
+          2200
+        );
+      }
+    } else {
+      videoOrientMode = "portrait";
+      lastOrientBtnState = "";
+      syncVideoOrientButtonUI(false);
+      exitVideoFullscreenAndUnlock(true);
+      if (!silent) {
+        toast("Mode Potret aktif.", 1800);
+      }
     }
   }
 
@@ -1736,7 +1817,7 @@
     el.btnSwitchFacing.hidden = false;
     if (el.btnVideoOrient) {
       el.btnVideoOrient.hidden = false;
-      el.btnVideoOrient.disabled = false;
+      setVideoOrientLockedUI(false);
     }
     el.btnStopCam.hidden = false;
     syncVideoFullscreenUI();
@@ -1761,7 +1842,7 @@
         el.videoLiveCanvas.width = outW;
         el.videoLiveCanvas.height = outH;
       }
-      syncVideoOrientButtonUI(outW > outH);
+      syncVideoOrientButtonUI(videoOrientMode === "landscape" ? true : (videoOrientMode === "portrait" ? false : outW > outH));
       const crop = computeExactCoverCrop(vw, vh, outW, outH);
       const ctx = el.videoLiveCanvas.getContext("2d");
       ctx.save();
@@ -1780,7 +1861,7 @@
       const activePersonName = customPerson || (user ? (user.displayName || user.email || "") : "") || "Petugas";
       window.WDHWatermark.draw(ctx, outW, outH, {
         template: LOCKED_TEMPLATE,
-        panelAlpha: settings.panelAlpha,
+        panelAlpha: 0,
         cardScale: settings.cardScale,
         headerTitle: settings.headerTitle,
         area: areaVal,
@@ -1830,7 +1911,7 @@
     if (el.btnVideoFlash) el.btnVideoFlash.hidden = true;
     el.btnSwitchFacing.hidden = true;
     if (el.btnVideoOrient) {
-      el.btnVideoOrient.disabled = false;
+      setVideoOrientLockedUI(false);
       if (!preserveOrient) el.btnVideoOrient.hidden = true;
     }
     el.btnStopCam.hidden = true;
@@ -1898,7 +1979,7 @@
       clearInterval(recTimerInterval);
       el.recBadge.hidden = true;
       el.btnRecordToggle.textContent = "● Mulai Rekam";
-      if (el.btnVideoOrient) el.btnVideoOrient.disabled = false;
+      setVideoOrientLockedUI(false);
 
       const actualMime = (mediaRecorder && mediaRecorder.mimeType) || mimeType || "video/webm";
       const ext = actualMime.includes("mp4") ? "mp4" : "webm";
@@ -1924,7 +2005,7 @@
         coords: settings.showCoords ? settings.customCoords : "",
         address: settings.showAddress ? settings.customAddress : "",
         capturedAtMs: recNow.getTime(),
-        capturedWib: wib.fullWib,
+        capturedWib: wib.waktuVideo,
         wasOffline: !navigator.onLine,
         syncStatus: "pending_sync"
       };
@@ -1976,7 +2057,7 @@
     el.recBadge.hidden = false;
     el.recTimer.textContent = "00:00";
     el.btnRecordToggle.textContent = "■ Hentikan Rekam";
-    if (el.btnVideoOrient) el.btnVideoOrient.disabled = true;
+    setVideoOrientLockedUI(true);
     recTimerInterval = setInterval(() => {
       const sec = Math.floor((Date.now() - recStartMs) / 1000);
       const m = String(Math.floor(sec / 60)).padStart(2, "0");
@@ -2018,10 +2099,10 @@
       all = [];
     }
     const pendingCount = all.filter((r) => r.syncStatus !== "synced").length;
-    el.pendingLabel.textContent = `Antrean: ${pendingCount}`;
-    el.tabHistoryCount.textContent = String(all.length);
+    if (el.pendingLabel) el.pendingLabel.textContent = `Antrean: ${pendingCount}`;
+    if (el.tabHistoryCount) el.tabHistoryCount.textContent = String(all.length);
 
-    if (!el.viewHistory.hidden) {
+    if (el.viewHistory && !el.viewHistory.hidden) {
       renderHistoryList(all);
     }
   }
@@ -2042,6 +2123,7 @@
   }
 
   function renderHistoryList(items) {
+    if (!el.historyList || !el.historyEmpty) return;
     el.historyList.innerHTML = "";
     if (!items.length) {
       el.historyEmpty.hidden = false;
@@ -2103,11 +2185,54 @@
   }
 
   // ---------------- Foto Terbaru Diambil & Lightbox ----------------
-  function clearRecentObjectUrls() {
-    for (const url of recentObjectUrls) {
+  function clearRecentObjectUrls(activeCodesSet = null) {
+    if (activeCodesSet) {
+      for (const [code, url] of recentUrlByCode.entries()) {
+        if (!activeCodesSet.has(code)) {
+          try { URL.revokeObjectURL(url); } catch (_) {}
+          recentUrlByCode.delete(code);
+          preloadedUrlSet.delete(url);
+        }
+      }
+      recentObjectUrls = Array.from(recentUrlByCode.values());
+      return;
+    }
+    for (const url of recentUrlByCode.values()) {
       try { URL.revokeObjectURL(url); } catch (_) {}
     }
+    recentUrlByCode.clear();
+    preloadedUrlSet.clear();
     recentObjectUrls = [];
+  }
+
+  function getOrCreatePhotoUrl(item) {
+    if (!item || !item.blob) return { url: "", cached: false };
+    if (item.code && recentUrlByCode.has(item.code)) {
+      return { url: recentUrlByCode.get(item.code), cached: true };
+    }
+    const url = URL.createObjectURL(item.blob);
+    if (item.code && recentItemsCache.some((it) => it && it.code === item.code)) {
+      recentUrlByCode.set(item.code, url);
+      recentObjectUrls = Array.from(recentUrlByCode.values());
+      return { url, cached: true };
+    }
+    return { url, cached: false };
+  }
+
+  function preloadAdjacentPhotos(idx) {
+    const len = recentItemsCache.length;
+    if (len < 2 || idx < 0) return;
+    const indices = [((idx - 1) % len + len) % len, (idx + 1) % len];
+    for (const i of indices) {
+      const it = recentItemsCache[i];
+      if (!it || !it.blob) continue;
+      const { url } = getOrCreatePhotoUrl(it);
+      if (!url || preloadedUrlSet.has(url)) continue;
+      preloadedUrlSet.add(url);
+      const preImg = new Image();
+      preImg.decoding = "async";
+      preImg.src = url;
+    }
   }
 
   function cancelHoldTimer() {
@@ -2274,7 +2399,8 @@
       .sort((a, b) => (b.capturedAtMs || 0) - (a.capturedAtMs || 0))
       .slice(0, MAX_MEMORY_PHOTOS);
 
-    clearRecentObjectUrls();
+    const activeCodes = new Set(recentItemsCache.map((it) => it.code));
+    clearRecentObjectUrls(activeCodes);
     el.recentPhotosGrid.innerHTML = "";
     el.recentPhotosCount.textContent = String(recentItemsCache.length);
     el.recentPhotosEmpty.hidden = recentItemsCache.length > 0;
@@ -2282,8 +2408,12 @@
     updateHudLastThumb();
 
     for (const item of recentItemsCache) {
-      const objUrl = URL.createObjectURL(item.blob);
-      recentObjectUrls.push(objUrl);
+      let objUrl = recentUrlByCode.get(item.code);
+      if (!objUrl) {
+        objUrl = URL.createObjectURL(item.blob);
+        recentUrlByCode.set(item.code, objUrl);
+      }
+      recentObjectUrls = Array.from(recentUrlByCode.values());
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -2294,7 +2424,8 @@
       const img = document.createElement("img");
       img.src = objUrl;
       img.alt = `${item.area || "Foto"} ${item.code}`;
-      img.loading = "lazy";
+      img.loading = "eager";
+      img.decoding = "async";
       img.draggable = false;
 
       const check = document.createElement("span");
@@ -2370,65 +2501,122 @@
     el.lightboxImg.style.width = z > 1.01 ? `${Math.round(z * 100)}%` : "100%";
   }
 
-  function openLightboxAtIndex(idx) {
-    if (!Array.isArray(recentItemsCache) || !recentItemsCache.length) return;
-    const len = recentItemsCache.length;
-    const safeIdx = ((idx % len) + len) % len;
-    const item = recentItemsCache[safeIdx];
-    if (!item || !item.blob) return;
-    closeLightbox();
-    activeLightboxIndex = safeIdx;
-    activeLightboxItem = item;
-    activeLightboxUrl = URL.createObjectURL(item.blob);
-    el.lightboxImg.src = activeLightboxUrl;
-    const posLabel = len > 1 ? ` (${safeIdx + 1}/${len})` : "";
+  function resetLightboxTransform() {
+    clearTimeout(lightboxSlideTimer);
+    lightboxSlideTimer = null;
+    el.lightboxImg.style.transition = "";
+    el.lightboxImg.style.transform = "";
+    el.lightboxImg.style.opacity = "";
+  }
+
+  function populateLightboxMeta(item, safeIdx, len) {
+    const posLabel = len > 1 && safeIdx >= 0 ? ` (${safeIdx + 1}/${len})` : "";
     el.lightboxTitle.textContent = (item.code || "Pratinjau Foto") + posLabel;
     const areaLine = formatAreaDisplay(item.area || "", item.note || "");
     const lbMetaParts = [];
     if (areaLine) lbMetaParts.push(areaLine);
     if (item.capturedWib) lbMetaParts.push(item.capturedWib);
     el.lightboxMeta.textContent = lbMetaParts.join(" • ");
-    applyLightboxZoom(1);
-    el.lightboxStage.scrollTop = 0;
-    el.lightboxStage.scrollLeft = 0;
-    el.photoLightboxModal.hidden = false;
   }
+
+  function releaseActiveLightboxTempUrl() {
+    if (activeLightboxUrl && !lightboxActiveUrlOwnedByCache) {
+      try { URL.revokeObjectURL(activeLightboxUrl); } catch (_) {}
+    }
+    activeLightboxUrl = "";
+    lightboxActiveUrlOwnedByCache = false;
+  }
+
+  function openLightboxAtIndex(idx, slideDir = 0) {
+    if (!Array.isArray(recentItemsCache) || !recentItemsCache.length) return;
+    const len = recentItemsCache.length;
+    const safeIdx = ((idx % len) + len) % len;
+    const item = recentItemsCache[safeIdx];
+    if (!item || !item.blob) return;
+
+    const swapAndShow = () => {
+      releaseActiveLightboxTempUrl();
+      const { url, cached } = getOrCreatePhotoUrl(item);
+      activeLightboxIndex = safeIdx;
+      activeLightboxItem = item;
+      activeLightboxUrl = url;
+      lightboxActiveUrlOwnedByCache = cached;
+      el.lightboxImg.src = url;
+      populateLightboxMeta(item, safeIdx, len);
+      applyLightboxZoom(1);
+      el.lightboxStage.scrollTop = 0;
+      el.lightboxStage.scrollLeft = 0;
+      el.photoLightboxModal.hidden = false;
+      preloadAdjacentPhotos(safeIdx);
+
+      if (slideDir !== 0) {
+        el.lightboxImg.style.transition = "none";
+        el.lightboxImg.style.transform = `translate3d(${slideDir > 0 ? 58 : -58}px, 0, 0)`;
+        el.lightboxImg.style.opacity = "0.28";
+        void el.lightboxImg.offsetWidth;
+        el.lightboxImg.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 190ms ease";
+        el.lightboxImg.style.transform = "translate3d(0, 0, 0)";
+        el.lightboxImg.style.opacity = "1";
+      } else {
+        resetLightboxTransform();
+      }
+    };
+
+    clearTimeout(lightboxSlideTimer);
+    if (!el.photoLightboxModal.hidden && slideDir !== 0) {
+      el.lightboxImg.style.transition = "transform 130ms cubic-bezier(0.32, 0, 0.67, 0), opacity 110ms ease";
+      el.lightboxImg.style.transform = `translate3d(${slideDir > 0 ? -96 : 96}px, 0, 0)`;
+      el.lightboxImg.style.opacity = "0.18";
+      lightboxSlideTimer = setTimeout(swapAndShow, 125);
+    } else {
+      swapAndShow();
+    }
+  }
+
   function openLightbox(item) {
     if (!item || !item.blob) return;
     const idx = recentItemsCache.findIndex((it) => it && it.code === item.code);
-    if (idx >= 0) { openLightboxAtIndex(idx); return; }
-    closeLightbox();
+    if (idx >= 0) { openLightboxAtIndex(idx, 0); return; }
+    resetLightboxTransform();
+    releaseActiveLightboxTempUrl();
+    const { url, cached } = getOrCreatePhotoUrl(item);
     activeLightboxIndex = -1;
     activeLightboxItem = item;
-    activeLightboxUrl = URL.createObjectURL(item.blob);
-    el.lightboxImg.src = activeLightboxUrl;
-    el.lightboxTitle.textContent = item.code || "Pratinjau Foto";
-    const areaLine = formatAreaDisplay(item.area || "", item.note || "");
-    const lbMetaParts = [];
-    if (areaLine) lbMetaParts.push(areaLine);
-    if (item.capturedWib) lbMetaParts.push(item.capturedWib);
-    el.lightboxMeta.textContent = lbMetaParts.join(" • ");
+    activeLightboxUrl = url;
+    lightboxActiveUrlOwnedByCache = cached;
+    el.lightboxImg.src = url;
+    populateLightboxMeta(item, -1, 1);
     applyLightboxZoom(1);
     el.lightboxStage.scrollTop = 0;
     el.lightboxStage.scrollLeft = 0;
     el.photoLightboxModal.hidden = false;
   }
+
   function stepLightbox(delta) {
-    if (!recentItemsCache.length || activeLightboxIndex < 0) return;
-    openLightboxAtIndex(activeLightboxIndex + delta);
+    if (recentItemsCache.length < 2 || activeLightboxIndex < 0) return;
+    openLightboxAtIndex(activeLightboxIndex + delta, delta >= 0 ? 1 : -1);
   }
 
-  function showPreviewItemAtIndex(idx) {
+  function resetPreviewCanvasTransform() {
+    clearTimeout(previewSlideTimer);
+    previewSlideTimer = null;
+    el.photoPreviewCanvas.style.transition = "";
+    el.photoPreviewCanvas.style.transform = "";
+    el.photoPreviewCanvas.style.opacity = "";
+  }
+
+  function showPreviewItemAtIndex(idx, slideDir = 0) {
     if (!Array.isArray(recentItemsCache) || !recentItemsCache.length) return;
     const len = recentItemsCache.length;
     const safeIdx = ((idx % len) + len) % len;
     const item = recentItemsCache[safeIdx];
     if (!item || !item.blob) return;
     const seq = ++previewDrawSeq;
-    const url = URL.createObjectURL(item.blob);
+    const { url, cached } = getOrCreatePhotoUrl(item);
     const img = new Image();
-    img.onload = () => {
-      try { URL.revokeObjectURL(url); } catch (_) {}
+    img.decoding = "async";
+
+    const paintFrame = () => {
       if (seq !== previewDrawSeq || photoMediaStream) return;
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
@@ -2443,31 +2631,63 @@
       el.photoPlaceholder.hidden = true;
       el.photoLiveCanvas.hidden = true;
       canvas.hidden = false;
+      preloadAdjacentPhotos(safeIdx);
+      if (slideDir !== 0) {
+        canvas.style.transition = "none";
+        canvas.style.transform = `translate3d(${slideDir > 0 ? 52 : -52}px, 0, 0)`;
+        canvas.style.opacity = "0.28";
+        void canvas.offsetWidth;
+        canvas.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 190ms ease";
+        canvas.style.transform = "translate3d(0, 0, 0)";
+        canvas.style.opacity = "1";
+      } else {
+        resetPreviewCanvasTransform();
+      }
+    };
+
+    clearTimeout(previewSlideTimer);
+    let slideOutDone = slideDir === 0;
+    let imgDone = false;
+    const maybePaint = () => {
+      if (slideOutDone && imgDone) paintFrame();
+    };
+    if (slideDir !== 0) {
+      el.photoPreviewCanvas.style.transition = "transform 130ms cubic-bezier(0.32, 0, 0.67, 0), opacity 110ms ease";
+      el.photoPreviewCanvas.style.transform = `translate3d(${slideDir > 0 ? -88 : 88}px, 0, 0)`;
+      el.photoPreviewCanvas.style.opacity = "0.18";
+      previewSlideTimer = setTimeout(() => { slideOutDone = true; maybePaint(); }, 125);
+    }
+
+    img.onload = () => {
+      if (!cached) { try { URL.revokeObjectURL(url); } catch (_) {} }
+      imgDone = true;
+      maybePaint();
     };
     img.onerror = () => {
-      try { URL.revokeObjectURL(url); } catch (_) {}
+      if (!cached) { try { URL.revokeObjectURL(url); } catch (_) {} }
+      resetPreviewCanvasTransform();
     };
     img.src = url;
   }
 
   function stepPreviewPhoto(delta) {
     if (photoMediaStream || el.photoPreviewCanvas.hidden || !el.photoResultOverlay.hidden) return;
-    if (!recentItemsCache.length) return;
+    if (recentItemsCache.length < 2) return;
     const current = activePreviewItem || lastPhoto;
     let curIdx = current ? recentItemsCache.findIndex((it) => it && it.code === current.code) : 0;
     if (curIdx < 0) curIdx = 0;
-    showPreviewItemAtIndex(curIdx + delta);
+    showPreviewItemAtIndex(curIdx + delta, delta >= 0 ? 1 : -1);
   }
 
   function closeLightbox() {
     el.photoLightboxModal.hidden = true;
+    resetLightboxTransform();
     el.lightboxImg.removeAttribute("src");
-    if (activeLightboxUrl) {
-      try { URL.revokeObjectURL(activeLightboxUrl); } catch (_) {}
-      activeLightboxUrl = "";
-    }
+    releaseActiveLightboxTempUrl();
     activeLightboxItem = null;
+    activeLightboxIndex = -1;
     lightboxSwipeTracking = false;
+    lightboxSwipeHorizontal = false;
     lightboxSwipePointerId = null;
     applyLightboxZoom(1);
   }
@@ -2523,8 +2743,11 @@
     const s = window.WDHWatermark.getSettings();
     activeSettingsSnapshot = Object.assign({}, s);
     el.wmHeaderTitleInput.value = s.headerTitle;
-    el.panelAlphaRange.value = String(Math.round(s.panelAlpha * 100));
-    el.panelAlphaVal.textContent = `${Math.round(s.panelAlpha * 100)}%`;
+    if (el.addressSearchStatus) {
+      el.addressSearchStatus.hidden = true;
+      el.addressSearchStatus.textContent = "";
+      el.addressSearchStatus.classList.remove("is-error");
+    }
     el.cardScaleRange.value = String(Math.round(s.cardScale * 100));
     el.cardScaleVal.textContent = `${Math.round(s.cardScale * 100)}%`;
     el.toggleShowTopLogo.checked = s.showTopLogo !== false;
@@ -2550,7 +2773,7 @@
   async function saveSettings() {
     const patch = {
       headerTitle: el.wmHeaderTitleInput.value.trim() || window.WDHWatermark.DEFAULT_HEADER_TITLE,
-      panelAlpha: Number(el.panelAlphaRange.value) / 100,
+      panelAlpha: 0,
       cardScale: Number(el.cardScaleRange.value) / 100,
       showTopLogo: el.toggleShowTopLogo.checked,
       topLogoScale: Number(el.topLogoScaleRange.value) / 100,
@@ -2566,17 +2789,208 @@
     toast("Pengaturan watermark disimpan.");
   }
 
-  function parseGmapsCoords(text) {
-    const str = String(text || "");
-    const m =
-      str.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) ||
-      str.match(/[?&](?:q|ll)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) ||
-      str.match(/(-?\d+\.\d{4,})\s*,\s*(-?\d+\.\d{4,})/);
-    if (!m) return null;
-    const lat = parseFloat(m[1]);
-    const lng = parseFloat(m[2]);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    return { lat, lng };
+  async function fetchJsonWithTimeout(url, ms = 8000) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+    try {
+      const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return await resp.json();
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function getCurrentPositionPromise(timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error("Geolocation tidak tersedia di perangkat ini."));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const gps = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            ts: Date.now()
+          };
+          lastKnownGps = gps;
+          resolve(gps);
+        },
+        (err) => reject(err),
+        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60000 }
+      );
+    });
+  }
+
+  function formatNominatimAddress(item) {
+    if (!item || typeof item !== "object") return "";
+    const a = item.address || {};
+    const parts = [];
+    const pushUnique = (val) => {
+      const s = String(val || "").trim();
+      if (!s) return;
+      const low = s.toLowerCase();
+      if (parts.some((p) => p.toLowerCase() === low || p.toLowerCase().includes(low))) return;
+      parts.push(s);
+    };
+    const placeName = item.name || a.amenity || a.building || a.office || a.shop || a.tourism || "";
+    const roadPart = [a.road || a.pedestrian || a.footway || "", a.house_number ? `No.${a.house_number}` : ""].filter(Boolean).join(" ").trim();
+    pushUnique(placeName);
+    pushUnique(roadPart);
+    pushUnique(a.neighbourhood || a.hamlet || "");
+    pushUnique(a.village || a.suburb || a.quarter || "");
+    pushUnique(a.city_district || a.municipality || "");
+    pushUnique(a.city || a.town || a.regency || a.county || "");
+    pushUnique(a.state || "");
+    pushUnique(a.postcode || "");
+    const built = parts.join(", ");
+    return built || String(item.display_name || "").replace(/,\s*Indonesia$/i, "").trim();
+  }
+
+  function formatPhotonAddress(feat) {
+    const p = feat && feat.properties;
+    if (!p) return "";
+    const parts = [];
+    const pushUnique = (val) => {
+      const s = String(val || "").trim();
+      if (!s) return;
+      const low = s.toLowerCase();
+      if (parts.some((x) => x.toLowerCase() === low || x.toLowerCase().includes(low))) return;
+      parts.push(s);
+    };
+    pushUnique(p.name || "");
+    const road = [p.street || "", p.housenumber ? `No.${p.housenumber}` : ""].filter(Boolean).join(" ").trim();
+    pushUnique(road);
+    pushUnique(p.district || p.locality || "");
+    pushUnique(p.city || p.county || "");
+    pushUnique(p.state || "");
+    pushUnique(p.postcode || "");
+    return parts.join(", ");
+  }
+
+  function setNearbyStatus(msg, isError = false) {
+    if (!el.addressSearchStatus) return;
+    el.addressSearchStatus.textContent = msg || "";
+    el.addressSearchStatus.hidden = !msg;
+    el.addressSearchStatus.classList.toggle("is-error", Boolean(isError));
+  }
+
+  function renderNearbyAddressResults(addresses) {
+    if (!el.addressSearchResults) return;
+    el.addressSearchResults.innerHTML = "";
+    if (!addresses.length) {
+      el.addressSearchResults.hidden = true;
+      return;
+    }
+    const currentAddrLow = (el.inputCustomAddress ? el.inputCustomAddress.value : "").trim().toLowerCase();
+    for (const addr of addresses) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nearby-result-item";
+      btn.setAttribute("role", "option");
+      const selected = currentAddrLow && currentAddrLow === addr.toLowerCase();
+      btn.setAttribute("aria-selected", selected ? "true" : "false");
+      if (selected) btn.classList.add("is-selected");
+      btn.textContent = addr;
+      btn.addEventListener("click", () => {
+        el.inputCustomAddress.value = addr;
+        el.toggleShowAddress.checked = true;
+        el.addressSearchResults.querySelectorAll(".nearby-result-item").forEach((n) => {
+          const act = n === btn;
+          n.classList.toggle("is-selected", act);
+          n.setAttribute("aria-selected", act ? "true" : "false");
+        });
+        setNearbyStatus("Alamat dipasang ke kolom alamat. Tekan Terapkan untuk menyimpan.");
+        toast("Alamat dipakai untuk watermark. Tekan Terapkan.", 2200);
+      });
+      el.addressSearchResults.appendChild(btn);
+    }
+    el.addressSearchResults.hidden = false;
+  }
+
+  async function findNearbyAddresses() {
+    if (!navigator.onLine) {
+      renderNearbyAddressResults([]);
+      setNearbyStatus("Perangkat sedang offline — sambungkan internet untuk mencari alamat.", true);
+      return;
+    }
+    const seq = ++nearbySearchSeq;
+    const query = el.inputAddressSearch ? el.inputAddressSearch.value.trim() : "";
+    if (el.btnFindNearbyAddress) el.btnFindNearbyAddress.disabled = true;
+    renderNearbyAddressResults([]);
+
+    const unique = [];
+    const seen = new Set();
+    const addCandidate = (raw) => {
+      const clean = String(raw || "").replace(/\s+/g, " ").trim();
+      if (!clean || clean.length < 4) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      unique.push(clean);
+    };
+
+    try {
+      if (query) {
+        setNearbyStatus(`Mencari alamat "${query}"…`);
+        let nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query)}&countrycodes=id&addressdetails=1&accept-language=id&limit=8`;
+        let phUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6`;
+        if (lastKnownGps && Number.isFinite(lastKnownGps.lat) && Number.isFinite(lastKnownGps.lng)) {
+          const d = 0.12;
+          nomUrl += `&viewbox=${(lastKnownGps.lng - d).toFixed(4)},${(lastKnownGps.lat + d).toFixed(4)},${(lastKnownGps.lng + d).toFixed(4)},${(lastKnownGps.lat - d).toFixed(4)}&bounded=0`;
+          phUrl += `&lat=${lastKnownGps.lat.toFixed(5)}&lon=${lastKnownGps.lng.toFixed(5)}`;
+        }
+        const [nomRes, phRes] = await Promise.allSettled([
+          fetchJsonWithTimeout(nomUrl, 8000),
+          fetchJsonWithTimeout(phUrl, 8000)
+        ]);
+        if (seq !== nearbySearchSeq) return;
+        if (nomRes.status === "fulfilled" && Array.isArray(nomRes.value)) {
+          nomRes.value.forEach((it) => addCandidate(formatNominatimAddress(it)));
+        }
+        if (phRes.status === "fulfilled" && phRes.value && Array.isArray(phRes.value.features)) {
+          phRes.value.features.forEach((ft) => addCandidate(formatPhotonAddress(ft)));
+        }
+      } else {
+        setNearbyStatus("Mengambil lokasi GPS untuk mencari alamat terdekat…");
+        let gps = (lastKnownGps && (Date.now() - lastKnownGps.ts < 300000)) ? lastKnownGps : null;
+        if (!gps) {
+          gps = await getCurrentPositionPromise(10000);
+        }
+        if (seq !== nearbySearchSeq) return;
+        setNearbyStatus("Mencari daftar alamat di sekitar posisi Anda…");
+        const lat = gps.lat;
+        const lng = gps.lng;
+        const [r18, r16, phRev] = await Promise.allSettled([
+          fetchJsonWithTimeout(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=id`, 8000),
+          fetchJsonWithTimeout(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1&accept-language=id`, 8000),
+          fetchJsonWithTimeout(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=8`, 8000)
+        ]);
+        if (seq !== nearbySearchSeq) return;
+        if (r18.status === "fulfilled" && r18.value) addCandidate(formatNominatimAddress(r18.value));
+        if (r16.status === "fulfilled" && r16.value) addCandidate(formatNominatimAddress(r16.value));
+        if (phRev.status === "fulfilled" && phRev.value && Array.isArray(phRev.value.features)) {
+          phRev.value.features.forEach((ft) => addCandidate(formatPhotonAddress(ft)));
+        }
+      }
+
+      const finalList = unique.slice(0, 8);
+      if (!finalList.length) {
+        setNearbyStatus("Alamat terdekat tidak ditemukan. Coba ketik nama jalan/tempat lain.", true);
+      } else {
+        setNearbyStatus(`Ditemukan ${finalList.length} alamat. Ketuk salah satu untuk dipakai di watermark.`);
+        renderNearbyAddressResults(finalList);
+      }
+    } catch (err) {
+      if (seq !== nearbySearchSeq) return;
+      const msg = err && err.message ? err.message : String(err || "gagal");
+      setNearbyStatus(`Pencarian alamat gagal (${msg}). Pastikan GPS/internet aktif atau ketik manual.`, true);
+    } finally {
+      if (seq === nearbySearchSeq && el.btnFindNearbyAddress) {
+        el.btnFindNearbyAddress.disabled = false;
+      }
+    }
   }
 
   async function fetchGps() {
@@ -2585,28 +2999,27 @@
       return;
     }
     toast("Mengambil lokasi GPS…");
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        el.inputCustomCoords.value = window.WDHWatermark.formatDMS(latitude, longitude);
-        el.toggleShowCoords.checked = true;
-        toast("Koordinat GPS diperbarui.");
-        if (navigator.onLine && !el.inputCustomAddress.value.trim()) {
-          try {
-            const resp = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
-            );
-            const json = await resp.json();
-            if (json && json.display_name) {
-              el.inputCustomAddress.value = json.display_name;
-              el.toggleShowAddress.checked = true;
-            }
-          } catch (_) {}
-        }
-      },
-      (err) => toast("GPS gagal: " + (err.message || err)),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
-    );
+    try {
+      const gps = await getCurrentPositionPromise(12000);
+      el.inputCustomCoords.value = window.WDHWatermark.formatDMS(gps.lat, gps.lng);
+      el.toggleShowCoords.checked = true;
+      toast("Koordinat GPS diperbarui.");
+      if (navigator.onLine && !el.inputCustomAddress.value.trim()) {
+        try {
+          const json = await fetchJsonWithTimeout(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${gps.lat}&lon=${gps.lng}&addressdetails=1&accept-language=id`,
+            7000
+          );
+          const formatted = formatNominatimAddress(json);
+          if (formatted) {
+            el.inputCustomAddress.value = formatted;
+            el.toggleShowAddress.checked = true;
+          }
+        } catch (_) {}
+      }
+    } catch (err) {
+      toast("GPS gagal: " + (err.message || err));
+    }
   }
 
   // ---------------- Event Bindings ----------------
@@ -2758,40 +3171,80 @@
     if (el.btnToggleFlash) el.btnToggleFlash.addEventListener("click", () => toggleTorch());
     if (el.btnVideoFlash) el.btnVideoFlash.addEventListener("click", () => toggleTorch());
 
-    // Swipe kiri/kanan & ketuk pada pratinjau besar kartu utama (saat kamera live tidak aktif)
+    // Swipe kiri/kanan halus (mengikuti jari 1:1) & ketuk pada pratinjau besar kartu utama
     if (el.photoStageViewport) {
+      const snapBackPreview = () => {
+        el.photoPreviewCanvas.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
+        el.photoPreviewCanvas.style.transform = "translate3d(0, 0, 0)";
+        el.photoPreviewCanvas.style.opacity = "1";
+      };
       el.photoStageViewport.addEventListener("pointerdown", (ev) => {
         if (photoMediaStream || el.photoPreviewCanvas.hidden || !el.photoResultOverlay.hidden) return;
         if (ev.isPrimary === false) {
           previewSwipeTracking = false;
+          previewSwipeHorizontal = false;
           previewSwipePointerId = null;
+          snapBackPreview();
           return;
         }
         if (ev.pointerType === "mouse" && ev.button !== 0) return;
         previewSwiped = false;
+        previewSwipeHorizontal = false;
         clearTimeout(previewSwipedResetTimer);
+        clearTimeout(previewSlideTimer);
         previewSwipeTracking = true;
         previewSwipePointerId = ev.pointerId;
         previewSwipeStartX = ev.clientX;
         previewSwipeStartY = ev.clientY;
+        previewSwipeStartMs = Date.now();
       }, { passive: true });
-      el.photoStageViewport.addEventListener("pointerup", (ev) => {
+      el.photoStageViewport.addEventListener("pointermove", (ev) => {
         if (!previewSwipeTracking || ev.pointerId !== previewSwipePointerId) return;
-        previewSwipeTracking = false;
-        previewSwipePointerId = null;
         const dx = ev.clientX - previewSwipeStartX;
         const dy = ev.clientY - previewSwipeStartY;
-        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        if (!previewSwipeHorizontal) {
+          if (Math.abs(dx) < 8) return;
+          if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+            previewSwipeTracking = false;
+            previewSwipePointerId = null;
+            return;
+          }
+          previewSwipeHorizontal = true;
+        }
+        const resist = recentItemsCache.length > 1 ? 0.92 : 0.30;
+        const tx = Math.max(-160, Math.min(160, dx * resist));
+        el.photoPreviewCanvas.style.transition = "none";
+        el.photoPreviewCanvas.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0)`;
+        el.photoPreviewCanvas.style.opacity = String(Math.max(0.55, 1 - Math.abs(tx) / 360));
+      }, { passive: true });
+      const endPreviewSwipe = (ev, cancelled) => {
+        if (!previewSwipeTracking || (ev && ev.pointerId !== previewSwipePointerId)) return;
+        previewSwipeTracking = false;
+        const wasHoriz = previewSwipeHorizontal;
+        previewSwipeHorizontal = false;
+        previewSwipePointerId = null;
+        if (cancelled || !ev) {
+          if (wasHoriz) snapBackPreview();
+          return;
+        }
+        const dx = ev.clientX - previewSwipeStartX;
+        const dy = ev.clientY - previewSwipeStartY;
+        const dt = Math.max(16, Date.now() - previewSwipeStartMs);
+        const vel = Math.abs(dx) / dt;
+        const passSwipe = Math.abs(dx) > Math.abs(dy) * 1.15 && (Math.abs(dx) > 46 || (Math.abs(dx) > 22 && vel > 0.32));
+        if (passSwipe && recentItemsCache.length > 1) {
           previewSwiped = true;
           clearTimeout(previewSwipedResetTimer);
-          previewSwipedResetTimer = setTimeout(() => { previewSwiped = false; }, 350);
+          previewSwipedResetTimer = setTimeout(() => { previewSwiped = false; }, 380);
           stepPreviewPhoto(dx < 0 ? 1 : -1);
+        } else if (wasHoriz) {
+          snapBackPreview();
         }
-      }, { passive: true });
-      el.photoStageViewport.addEventListener("pointercancel", () => {
-        previewSwipeTracking = false;
-        previewSwipePointerId = null;
-      }, { passive: true });
+      };
+      el.photoStageViewport.addEventListener("pointerup", (ev) => endPreviewSwipe(ev, false), { passive: true });
+      el.photoStageViewport.addEventListener("pointercancel", (ev) => endPreviewSwipe(ev, true), { passive: true });
+      window.addEventListener("pointerup", (ev) => { if (previewSwipeTracking) endPreviewSwipe(ev, false); }, { passive: true });
+      window.addEventListener("pointercancel", (ev) => { if (previewSwipeTracking) endPreviewSwipe(ev, true); }, { passive: true });
     }
     if (el.photoPreviewCanvas) {
       el.photoPreviewCanvas.addEventListener("click", (ev) => {
@@ -2827,38 +3280,78 @@
 
     // Lightbox Foto Terbaru (Zoom / Unduh / Share WA / Hapus)
     el.btnCloseLightbox.addEventListener("click", closeLightbox);
+    const snapBackLightbox = () => {
+      el.lightboxImg.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
+      el.lightboxImg.style.transform = "translate3d(0, 0, 0)";
+      el.lightboxImg.style.opacity = "1";
+    };
     el.lightboxStage.addEventListener("pointerdown", (ev) => {
       if (ev.isPrimary === false) {
         lightboxSwipeTracking = false;
+        lightboxSwipeHorizontal = false;
         lightboxSwipePointerId = null;
+        snapBackLightbox();
         return;
       }
       if (ev.pointerType === "mouse" && ev.button !== 0) return;
       if (activeZoom > 1.05 || el.photoLightboxModal.hidden) return;
       lightboxSwiped = false;
+      lightboxSwipeHorizontal = false;
       clearTimeout(lightboxSwipedResetTimer);
+      clearTimeout(lightboxSlideTimer);
       lightboxSwipeTracking = true;
       lightboxSwipePointerId = ev.pointerId;
       lightboxSwipeStartX = ev.clientX;
       lightboxSwipeStartY = ev.clientY;
+      lightboxSwipeStartMs = Date.now();
     }, { passive: true });
-    el.lightboxStage.addEventListener("pointerup", (ev) => {
+    el.lightboxStage.addEventListener("pointermove", (ev) => {
       if (!lightboxSwipeTracking || ev.pointerId !== lightboxSwipePointerId) return;
-      lightboxSwipeTracking = false;
-      lightboxSwipePointerId = null;
       const dx = ev.clientX - lightboxSwipeStartX;
       const dy = ev.clientY - lightboxSwipeStartY;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (!lightboxSwipeHorizontal) {
+        if (Math.abs(dx) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+          lightboxSwipeTracking = false;
+          lightboxSwipePointerId = null;
+          return;
+        }
+        lightboxSwipeHorizontal = true;
+      }
+      const resist = recentItemsCache.length > 1 ? 0.92 : 0.30;
+      const tx = Math.max(-180, Math.min(180, dx * resist));
+      el.lightboxImg.style.transition = "none";
+      el.lightboxImg.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0)`;
+      el.lightboxImg.style.opacity = String(Math.max(0.50, 1 - Math.abs(tx) / 380));
+    }, { passive: true });
+    const endLightboxSwipe = (ev, cancelled) => {
+      if (!lightboxSwipeTracking || (ev && ev.pointerId !== lightboxSwipePointerId)) return;
+      lightboxSwipeTracking = false;
+      const wasHoriz = lightboxSwipeHorizontal;
+      lightboxSwipeHorizontal = false;
+      lightboxSwipePointerId = null;
+      if (cancelled || !ev) {
+        if (wasHoriz) snapBackLightbox();
+        return;
+      }
+      const dx = ev.clientX - lightboxSwipeStartX;
+      const dy = ev.clientY - lightboxSwipeStartY;
+      const dt = Math.max(16, Date.now() - lightboxSwipeStartMs);
+      const vel = Math.abs(dx) / dt;
+      const passSwipe = Math.abs(dx) > Math.abs(dy) * 1.15 && (Math.abs(dx) > 46 || (Math.abs(dx) > 22 && vel > 0.32));
+      if (passSwipe && recentItemsCache.length > 1) {
         lightboxSwiped = true;
         clearTimeout(lightboxSwipedResetTimer);
-        lightboxSwipedResetTimer = setTimeout(() => { lightboxSwiped = false; }, 350);
+        lightboxSwipedResetTimer = setTimeout(() => { lightboxSwiped = false; }, 380);
         stepLightbox(dx < 0 ? 1 : -1);
+      } else if (wasHoriz) {
+        snapBackLightbox();
       }
-    }, { passive: true });
-    el.lightboxStage.addEventListener("pointercancel", () => {
-      lightboxSwipeTracking = false;
-      lightboxSwipePointerId = null;
-    }, { passive: true });
+    };
+    el.lightboxStage.addEventListener("pointerup", (ev) => endLightboxSwipe(ev, false), { passive: true });
+    el.lightboxStage.addEventListener("pointercancel", (ev) => endLightboxSwipe(ev, true), { passive: true });
+    window.addEventListener("pointerup", (ev) => { if (lightboxSwipeTracking) endLightboxSwipe(ev, false); }, { passive: true });
+    window.addEventListener("pointercancel", (ev) => { if (lightboxSwipeTracking) endLightboxSwipe(ev, true); }, { passive: true });
     el.photoLightboxModal.addEventListener("click", (ev) => {
       if (ev.target === el.photoLightboxModal) closeLightbox();
     });
@@ -2956,17 +3449,30 @@
     });
     if (el.btnVideoOrient) {
       el.btnVideoOrient.addEventListener("click", () => {
-        if (isRecording || !mediaStream) return;
-        const isCurrentlyLandscape = lastVideoCanvasW > lastVideoCanvasH || videoOrientMode === "landscape";
+        if (isRecording) {
+          toast("Hentikan rekaman dulu sebelum kembali ke mode Potret.", 2400);
+          return;
+        }
+        if (!mediaStream) return;
+        const isCurrentlyLandscape =
+          videoOrientMode === "landscape" ||
+          (videoOrientMode === "auto" && lastVideoCanvasW > lastVideoCanvasH);
         setVideoOrientationMode(isCurrentlyLandscape ? "portrait" : "landscape");
       });
     }
     document.addEventListener("fullscreenchange", () => {
-      if (!document.fullscreenElement && videoEnteredFullscreen && !isProgrammaticFsExit) {
-        videoEnteredFullscreen = false;
-        if (!isRecording && videoOrientMode === "landscape" && mediaStream) {
-          setVideoOrientationMode("portrait", true);
-          toast("Kembali ke mode Potret.", 1800);
+      if (!document.fullscreenElement) {
+        clearTimeout(fsExitSafetyTimer);
+        if (isProgrammaticFsExit) {
+          isProgrammaticFsExit = false;
+          return;
+        }
+        if (videoEnteredFullscreen) {
+          videoEnteredFullscreen = false;
+          if (!isRecording && videoOrientMode === "landscape" && mediaStream) {
+            setVideoOrientationMode("portrait", true);
+            toast("Kembali ke mode Potret.", 1800);
+          }
         }
       }
     });
@@ -3008,7 +3514,7 @@
       else toast("Semua kode sudah tersinkron.");
     };
     el.btnSyncNow.addEventListener("click", doSync);
-    el.btnHistorySync.addEventListener("click", doSync);
+    if (el.btnHistorySync) el.btnHistorySync.addEventListener("click", doSync);
     el.btnLoginGoogle.addEventListener("click", async () => {
       try {
         await window.WDHSync.signInWithGoogle();
@@ -3018,7 +3524,7 @@
         toast("Login gagal: " + (err.message || err), 3800);
       }
     });
-    el.btnClearSynced.addEventListener("click", async () => {
+    if (el.btnClearSynced) el.btnClearSynced.addEventListener("click", async () => {
       let n = 0;
       try { n = await window.WDHOfflineDB.clearSyncedRecords(); } catch (_) {}
       await refreshStatusAndHistory();
@@ -3033,9 +3539,6 @@
     el.btnResetHeaderTitle.addEventListener("click", () => {
       el.wmHeaderTitleInput.value = window.WDHWatermark.DEFAULT_HEADER_TITLE;
     });
-    el.panelAlphaRange.addEventListener("input", () => {
-      el.panelAlphaVal.textContent = `${el.panelAlphaRange.value}%`;
-    });
     el.cardScaleRange.addEventListener("input", () => {
       el.cardScaleVal.textContent = `${el.cardScaleRange.value}%`;
     });
@@ -3043,16 +3546,17 @@
       el.topLogoScaleVal.textContent = `${el.topLogoScaleRange.value}%`;
     });
     el.btnRefreshGps.addEventListener("click", fetchGps);
-    el.btnParseGmaps.addEventListener("click", () => {
-      const coords = parseGmapsCoords(el.inputCustomCoords.value);
-      if (!coords) {
-        toast("Format tautan/koordinat Google Maps tidak dikenali.");
-        return;
-      }
-      el.inputCustomCoords.value = window.WDHWatermark.formatDMS(coords.lat, coords.lng);
-      el.toggleShowCoords.checked = true;
-      toast("Koordinat berhasil dibaca.");
-    });
+    if (el.btnFindNearbyAddress) {
+      el.btnFindNearbyAddress.addEventListener("click", findNearbyAddresses);
+    }
+    if (el.inputAddressSearch) {
+      el.inputAddressSearch.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          findNearbyAddresses();
+        }
+      });
+    }
     el.btnSignOut.addEventListener("click", async () => {
       await window.WDHSync.signOut();
       await refreshStatusAndHistory();
@@ -3135,8 +3639,8 @@
   function openExitConfirm() {
     if (el.exitConfirmDesc) {
       el.exitConfirmDesc.textContent = isRecording
-        ? "Rekaman video masih berjalan. Yakin ingin keluar dari Saturn Verified Offline?"
-        : "Yakin ingin keluar dari Saturn Verified Offline?";
+        ? "Rekaman video masih berjalan. Yakin ingin keluar dari SATURN CAM?"
+        : "Yakin ingin keluar dari SATURN CAM?";
     }
     el.exitConfirmModal.hidden = false;
   }
@@ -3230,7 +3734,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261228-2-r8-v2").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261228-2-r9").catch(() => {});
     });
   }
 
@@ -3246,9 +3750,9 @@
   registerSw();
 })();
 
-/* === V2-r7 (build 20261228-2-r7): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r9 (build 20261228-2-r9): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261228-2-r8-v2";
+  const BUILD_TAG = "20261228-2-r9";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   // Offscreen cache metadata & 1-second aligned tick hook (berhenti saat tab tersembunyi)

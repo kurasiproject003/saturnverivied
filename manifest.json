@@ -1,7 +1,7 @@
 {
-  "name": "Watermark Saturn Verified Offline — InKes WDH",
-  "short_name": "Saturn Cam",
-  "description": "Kamera foto & video watermark Saturn Verified mode offline. Simpan langsung ke galeri, bagikan ke WhatsApp, dan catat otomatis kode asli WDH ke server saat online.",
+  "name": "SATURN CAM",
+  "short_name": "SATURN CAM",
+  "description": "SATURN CAM — kamera foto & video watermark mode offline. Simpan langsung ke galeri, bagikan ke WhatsApp, dan catat kode asli otomatis di belakang layar saat online.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

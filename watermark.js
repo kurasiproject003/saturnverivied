@@ -240,7 +240,7 @@
     helmetAlpha: 0.25,       // opasitas helm (0.25 = 75% transparan)
     topLogoAlpha: 1.00,      // opasitas logo InKes di atas judul (1.00 = solid)
     topLogoScale: 1.00,      // skala logo InKes (0.50 = kecil, 1.00 = tengah default, 1.50 = max)
-    panelAlpha: 0.72,        // opasitas latar kartu (0.72 = 28% transparan)
+    panelAlpha: 0.00,        // V2 r9: kartu latar merah dihapus (0 = tanpa latar kartu)
     headerTitle: "LAPORAN HARIAN",
   };
 
@@ -644,19 +644,11 @@
     return "rgba(" + r + ", " + g + ", " + b + ", " + clamped.toFixed(2) + ")";
   }
 
-  function getPanelAlpha() {
-    var raw = parseFloat(readStorage(STORAGE_KEY_PANEL_ALPHA, DEFAULT_CONFIG.panelAlpha));
-    if (isNaN(raw)) return DEFAULT_CONFIG.panelAlpha;
-    return Math.max(0, Math.min(1, raw));
-  }
+  function getPanelAlpha() { return 0; }
 
-  function setPanelAlpha(alpha) {
-    var num = parseFloat(alpha);
-    if (isNaN(num)) return getPanelAlpha();
-    var clamped = Math.max(0, Math.min(1, num));
-    writeStorage(STORAGE_KEY_PANEL_ALPHA, clamped);
+  function setPanelAlpha() {
     frameCache.key = "";
-    return clamped;
+    return 0;
   }
 
   function getCardScale() {
@@ -1818,7 +1810,7 @@
     var hasHelmetImg = !!(activeBgImg && activeBgImg.complete && activeBgImg.naturalWidth > 0);
     var resolvedHeader = String(headerTitle || getHeaderTitle()).trim() || DEFAULT_CONFIG.headerTitle;
     var cacheKey = [
-      "v68",
+      "v69",
       resolvedHeader,
       tplName,
       Math.round(m.cardW),
@@ -1860,20 +1852,21 @@
     drawChamferRect(octx, x + 2 * cU, y + 2 * cU, w - 4 * cU, h - 4 * cU, cut - 1.5 * cU);
     octx.clip();
 
-    // Header gradient maroon metalik (mengikuti transparansi latar kartu)
-    var hdrGrad = octx.createLinearGradient(x, y, x, bodyY);
-    hdrGrad.addColorStop(0, rgbaStr(176, 24, 34, panelAlpha));
-    hdrGrad.addColorStop(1, rgbaStr(92, 12, 22, panelAlpha * 0.96));
-    octx.fillStyle = hdrGrad;
-    octx.fillRect(x, y, w, hdrH);
-
-    // Body gradient maroon gelap (mengikuti transparansi latar kartu)
     var bodyInnerH = h - hdrH;
-    var bodyGrad = octx.createLinearGradient(x, bodyY, x + w, y + h);
-    bodyGrad.addColorStop(0, rgbaStr(92, 14, 22, panelAlpha * 0.96));
-    bodyGrad.addColorStop(1, rgbaStr(42, 7, 13, panelAlpha));
-    octx.fillStyle = bodyGrad;
-    octx.fillRect(x, bodyY, w, bodyInnerH);
+    // V2 r9: Latar kartu merah dihapus total untuk armor_clean (dan saat panelAlpha <= 0)
+    if (!isClean && panelAlpha > 0) {
+      var hdrGrad = octx.createLinearGradient(x, y, x, bodyY);
+      hdrGrad.addColorStop(0, rgbaStr(176, 24, 34, panelAlpha));
+      hdrGrad.addColorStop(1, rgbaStr(92, 12, 22, panelAlpha * 0.96));
+      octx.fillStyle = hdrGrad;
+      octx.fillRect(x, y, w, hdrH);
+
+      var bodyGrad = octx.createLinearGradient(x, bodyY, x + w, y + h);
+      bodyGrad.addColorStop(0, rgbaStr(92, 14, 22, panelAlpha * 0.96));
+      bodyGrad.addColorStop(1, rgbaStr(42, 7, 13, panelAlpha));
+      octx.fillStyle = bodyGrad;
+      octx.fillRect(x, bodyY, w, bodyInnerH);
+    }
 
     // Overlay kepala Iron Man (mengikuti 92% tinggi body)
     if (alpha > 0) {
@@ -1901,13 +1894,15 @@
 
     }
 
-    // Garis pemisah metalik tipis di bawah header
-    var divGrad = octx.createLinearGradient(x, bodyY, x + w, bodyY);
-    divGrad.addColorStop(0, "rgba(251, 191, 36, 0.15)");
-    divGrad.addColorStop(0.5, t.goldOuter);
-    divGrad.addColorStop(1, "rgba(251, 191, 36, 0.15)");
-    octx.fillStyle = divGrad;
-    octx.fillRect(x, bodyY - 1.4 * cU, w, 2.8 * cU);
+    // Garis pemisah metalik tipis di bawah header (hanya bila kartu latar aktif)
+    if (!isClean && panelAlpha > 0) {
+      var divGrad = octx.createLinearGradient(x, bodyY, x + w, bodyY);
+      divGrad.addColorStop(0, "rgba(251, 191, 36, 0.15)");
+      divGrad.addColorStop(0.5, t.goldOuter);
+      divGrad.addColorStop(1, "rgba(251, 191, 36, 0.15)");
+      octx.fillStyle = divGrad;
+      octx.fillRect(x, bodyY - 1.4 * cU, w, 2.8 * cU);
+    }
 
     if (!isClean) {
       // Pelat header tengah dengan bevel emas & siku cyan (khusus template armor InKes)

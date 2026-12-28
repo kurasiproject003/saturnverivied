@@ -777,12 +777,14 @@ body {
   gap: 10px;
   overflow-x: auto;
   overflow-y: hidden;
-  scroll-snap-type: x mandatory;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding-bottom: 4px;
   touch-action: pan-x pan-y;
   overscroll-behavior-x: contain;
+  will-change: scroll-position;
 }
 .recent-grid::-webkit-scrollbar { display: none; }
 .recent-grid .recent-thumb {
@@ -1015,8 +1017,12 @@ body {
   max-height: 100%;
   object-fit: contain;
   cursor: zoom-in;
-  transition: width 0.16s ease;
+  transition: width 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   user-select: none;
+  -webkit-user-drag: none;
 }
 
 .lightbox-stage.is-zoomed img {
@@ -1739,6 +1745,7 @@ body.is-video-landscape-fs {
   top: calc(12px + env(safe-area-inset-top, 0px));
   left: calc(12px + env(safe-area-inset-left, 0px));
   z-index: 56;
+  pointer-events: none;
 }
 
 #videoActionRow.is-video-fs-dock {
@@ -1746,7 +1753,8 @@ body.is-video-landscape-fs {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 55;
+  z-index: 58;
+  pointer-events: auto;
   margin-top: 0 !important;
   padding:
     10px
@@ -1822,4 +1830,106 @@ body.is-video-landscape-fs {
 .stage-card:not(.is-fullscreen) #photoPreviewCanvas {
   touch-action: pan-y;
   cursor: pointer;
+}
+
+/* =========================================================================
+   V2 r9 (build 20261228-2-r9) — Orientasi Video, Swipe Halus & Cari Alamat
+   ========================================================================= */
+.btn-video-orient.is-locked,
+.btn-video-orient[aria-disabled="true"] {
+  opacity: 0.48;
+}
+
+#videoActionRow.is-video-fs-dock .btn-video-orient {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.stage-card:not(.is-fullscreen) .photo-stage-viewport {
+  overflow: hidden;
+}
+
+.stage-card:not(.is-fullscreen) #photoPreviewCanvas {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+}
+
+.lightbox-stage {
+  overflow: auto;
+  overflow-x: hidden;
+}
+.lightbox-stage.is-zoomed {
+  overflow: auto;
+}
+
+.nearby-search-block {
+  gap: 6px;
+}
+
+.nearby-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nearby-search-row input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.nearby-search-row .btn-bare {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.nearby-status {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.nearby-status.is-error {
+  color: #fca5a5;
+}
+
+.nearby-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 185px;
+  overflow-y: auto;
+  margin-top: 2px;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.nearby-result-item {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--line-subtle);
+  padding: 9px 4px;
+  margin: 0;
+  width: 100%;
+  text-align: left;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.80rem;
+  line-height: 1.38;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.nearby-result-item:hover,
+.nearby-result-item:focus-visible {
+  color: #67e8f9;
+  background: rgba(0, 229, 255, 0.08);
+  outline: none;
+}
+
+.nearby-result-item.is-selected {
+  color: #67e8f9;
+  font-weight: 600;
 }

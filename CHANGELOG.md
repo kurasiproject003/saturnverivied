@@ -1,4 +1,32 @@
-# Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
+# Changelog — SATURN CAM (`watermark-saturnverfied`)
+
+## V2 r9 — 2026-12-28 (Build: 20261228-2-r9)
+**Status:** Rebranding UI ke **SATURN CAM**, perbaikan tombol **Potret** saat mode Landscape video, *swipe* foto 1:1 halus + *preload*, pencatatan kode asli murni di belakang layar, penghapusan latar kartu merah watermark & pengaturan transparansinya, fitur **Cari Alamat Terdekat** (teks saja), dan default Area **`Gedung InKes`**
+**CACHE_NAME:** `watermark-saturnverfied-v2-20261228-r9`
+
+### Diubah (Pembaruan `v2-r9-update.zip` & `v2-r9.zip`)
+* **`index.html` & `manifest.json`:**
+  * Mengganti nama/judul web dan PWA menjadi **`SATURN CAM`** (`name`, `short_name`, `<title>`, header `.brand-title`, dan modal konfirmasi keluar). Teks stempel **`"Saturn verified"`** di dalam gambar watermark **tetap dipertahankan**.
+  * Menyembunyikan/menghapus tab **Riwayat**, `#viewHistory`, dan badge **Antrean** dari tampilan UI — pencatatan kode asli `WDH-...` dan hash `SHA-256` tetap berjalan otomatis di belakang layar (`IndexedDB` + Firestore saat online).
+  * Menghapus kontrol **Transparansi Latar Kartu** (`#panelAlphaRange`).
+  * Mengganti tombol **`Parse Link GMaps`** dengan blok **Cari Alamat Terdekat** (`#inputAddressSearch`, `#btnFindNearbyAddress`, `#addressSearchStatus`, `#addressSearchResults`) bertampilan teks polos saja.
+  * Menambahkan **`Gedung InKes`** sebagai opsi **default** dropdown **Area / Lokasi**.
+  * Memperbarui seluruh query cache-bust ke `?v=20261228-2-r9` dan subtitle ke `V2 r9 • Kamera HP & Mode Offline`.
+* **`watermark.js`:**
+  * Menghapus total latar kartu merah (`hdrGrad`, `bodyGrad`, dan `divGrad` pada `armor_clean` / `panelAlpha <= 0`), menetapkan `DEFAULT_CONFIG.panelAlpha = 0`, memaksa `getPanelAlpha()` mengembalikan `0` agar nilai `localStorage` lama tidak memunculkan kembali kartu merah, dan menaikkan `cacheKey` statis ke `"v69"`.
+  * Stempel planet Saturnus + teks **`"Saturn verified"`**, logo InKes, strip teks gelap adaptif, dan kotak putih kode asli tetap dipertahankan.
+* **`app.js`:**
+  * Memperbaiki tombol **Potret** (`#btnVideoOrient`) pada mode Landscape video: menambahkan `withTimeout()` untuk `requestFullscreen`, `exitFullscreen`, dan `screen.orientation.lock` (mencegah macet permanen), `orientSwitchSeq` agar klik **Potret** langsung membatalkan proses *lock* landscape yang menggantung, *portrait lock* singkat saat kembali dari landscape, pengaman `fsExitSafetyTimer` pada `fullscreenchange`, serta mengganti `disabled = true` selama rekaman dengan `aria-disabled="true"` (`.is-locked`) sehingga ketukan saat merekam tetap memberi respons *toast*.
+  * Menghaluskan geser foto (*swipe*): `recentUrlByCode` *ObjectURL cache* bersama (tanpa membuat/mencabut URL ulang saat *swipe*), `preloadAdjacentPhotos()` untuk foto kiri/kanan, pelacakan jari 1:1 (`pointermove` + `translate3d` + ambang kecepatan *flick*), serta animasi transisi *slide* di **Lightbox** maupun **Pratinjau Kartu Utama**.
+  * Menambahkan fitur **Cari Alamat Terdekat** (`findNearbyAddresses()`) via OpenStreetMap Nominatim + Photon (tanpa peta, hanya teks alamat bersih yang bisa langsung diketuk untuk dipasang ke watermark).
+  * Memperbaiki *bug* `wib.fullWib` → `wib.waktuPhoto` (foto) / `wib.waktuVideo` (video) dan memperpanjang *timeout* hash `SHA-256` sebelum sinkronisasi latar belakang ke `2000ms`.
+  * Menambahkan migrasi satu kali `wdh_area_default_r9_v1` agar Area otomatis default ke **`Gedung InKes`**, menonaktifkan tab `history` dan toast sinkronisasi latar belakang yang mengganggu, serta menaikkan `BUILD_TAG` & registrasi SW ke `20261228-2-r9`.
+* **`style.css`:**
+  * Menambahkan gaya daftar teks polos **Cari Alamat Terdekat** (`.nearby-search-row`, `.nearby-results`, `.nearby-result-item`), akselerasi GPU `will-change: transform, opacity` untuk *swipe* halus, `scroll-snap-type: x proximity` pada strip `.recent-grid`, `pointer-events: auto` + `z-index: 58` pada `#videoActionRow.is-video-fs-dock`, `pointer-events: none` pada `.rec-badge`, serta gaya `.btn-video-orient.is-locked`.
+* **`offline-db.js`:** Mereset `dbPromise = null` pada `req.onerror` agar koneksi `IndexedDB` dapat mencoba ulang jika sempat gagal.
+* **`sw.js`:** Menaikkan `CACHE_NAME` ke `watermark-saturnverfied-v2-20261228-r9` dan seluruh query `CORE_ASSETS` ke `?v=20261228-2-r9`.
+
+---
 
 ## V2 r8 — 2026-12-28 (Build: 20261228-2-r8-v2)
 **Status:** Penyempurnaan audit `V2 r8`: swipe horizontal strip Foto Terbaru & pratinjau utama, overlay hasil foto otomatis murni `400ms`, pencegah zoom tak sengaja saat swipe Lightbox + dukungan keyboard `←`/`→`, serta fallback `Share WA (N)` & sinkronisasi versi/dokumentasi

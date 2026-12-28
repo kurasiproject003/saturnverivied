@@ -34,7 +34,10 @@
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error || new Error("Gagal membuka IndexedDB."));
+      req.onerror = () => {
+        dbPromise = null;
+        reject(req.error || new Error("Gagal membuka IndexedDB."));
+      };
     });
     return dbPromise;
   }
