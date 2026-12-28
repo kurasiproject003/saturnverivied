@@ -1,69 +1,22 @@
 /**
- * app.js — Pengendali utama Saturn Verified Offline (V2-r8)
- * Pembaruan V2-r8 (build 20261228-2-r8): Multi-WA di header, overlay cepat 450ms, swipe next/prev.
- * Pembaruan V2-r7 (build 20261228-2-r7):
- * - Tambah tombol orientasi Landscape / Potret (#btnVideoOrient) di mode Rekam Video
- *   dengan pendekatan gabungan: coba layar penuh + screen.orientation.lock("landscape")
- *   lalu fallback otomatis ke kanvas 1280×720 (exact center-crop tanpa distorsi).
- * - Orientasi otomatis dikunci selama perekaman berlangsung agar ukuran frame
- *   captureStream(30) stabil, dan kembali normal saat kamera ditutup / selesai rekam.
- * - Sinkronisasi SW & BUILD_TAG ke 20261228-2-r7 (sync.js & watermark.js tidak diubah).
- * Pembaruan V2-r6 (build 20261228-2-r6):
- * - Tombol "Aktifkan Kamera" di tab Foto kini langsung memicu Kamera HP bawaan
- *   (#nativeCameraInput via #btnTakePhoto); pemicu & auto-start kamera live WebRTC
- *   khusus tab Foto dilepas (tab Rekam Video tetap memakai kamera live + Flash).
- * - Tombol Share WA multifoto (#btnRecentShareWa) disamakan persis dengan tombol
- *   Share WA header Foto Terbaru (.btn-wa-text + ikon SVG WhatsApp inline) dan
- *   pembaruan teks hanya mengubah <span> agar format "Share WA (n)" mempertahankan ikon.
- * - Sinkronisasi SW & BUILD_TAG ke 20261228-2-r6.
- * Pembaruan V2-r5 (build 20261227-2-r5):
- * - Pindah tombol Flash/Torch (#btnToggleFlash) ke bar atas kiri HUD kamera live
- *   (di sebelah kanan tombol tutup ✕) agar selalu terlihat & bisa diketuk saat kamera
- *   layar penuh aktif, ditambah tombol Flash (#btnVideoFlash) di bar aksi Rekam Video.
- * - Integrasi penuh kontrol torch langsung ke photoMediaStream & mediaStream (sebelumnya
- *   mencari <video> di DOM padahal video kamera live tidak dipasang ke DOM sehingga
- *   selalu gagal), lengkap dengan cek kapabilitas, reset otomatis saat stop/flip/hidden,
- *   & umpan balik toast saat kamera depan / perangkat tidak mendukung torch.
- * - Perbaikan auto-rotation: counter-rotate ikon menjadi 0deg saat viewport sudah
- *   landscape (tidak memiringkan ikon 90° saat OS auto-rotate aktif) dan memakai
- *   devicemotion saat layar dikunci potret; tidak ada lagi double-rotation.
- * - Guard readyState >= 2 & dimensi video sebelum drawImage di loop foto & video.
- * - Sinkronisasi SW & cache-bust ke ?v=20261227-2-r5.
- * Pembaruan V2-r2:
- * - Pindah tombol balik kamera depan/belakang (#btnSwitchPhotoFacing) ke bar atas kanan
- *   HUD kamera live di sebelah kiri tombol Pengaturan.
- * - Hapus tombol ikon mode kamera HP saat kamera live aktif
- *   (fallback tombol "Kamera HP" tetap tersedia saat kamera live tidak aktif).
- * - Tambah tombol ganti mode Rekam Video (#btnHudSwitchVideo) di dock kanan bawah
- *   kamera live: langsung beralih ke tab Rekam Video, menyamakan arah kamera, & menyalakan
- *   kamera video (dengan jeda rilis singkat agar aman di Android/ColorOS).
- * Pembaruan V2-r1:
- * - Tampilan kamera live layar penuh (100dvh, edge-to-edge tanpa pillarbox hitam) dengan
- *   top HUD & bottom shutter dock di luar area watermark sehingga Saturn verified & kartu
- *   laporan 100% utuh tak tertutupi.
- * - Rasio Penuh (default, center-crop presisi 1:1 antara pratinjau & JPEG) / Asli.
- * - Optimasi latensi jepret: kilat & getar instan di awal klik, pause drawPhotoLoop saat
- *   capture/overlay, reusable snap canvas, cache metadata live preview, overlay guard
- *   1,0 detik (dismiss 300ms) langsung tampil setelah encode JPEG 0.90 tanpa menunggu
- *   IndexedDB (saveRecord + saveRecentPhoto paralel di latar belakang).
- * - Tombol Share WA dipindah ke kanan header Foto Terbaru Diambil (teks hijau polos +
- *   ikon WhatsApp inline tanpa kartu pembungkus).
- * - Tombol jepret memakai lingkaran putih cincin luar khas kamera bawaan HP.
- * Pembaruan V1-r10:
- * - Logo InKes bawaan (`logo-INKES.webp` + fallback tertanam) langsung tampil otomatis
- *   di atas judul laporan kiri bawah tanpa unggah file manual.
- * - Modal Pengaturan disederhanakan: hanya toggle tampil/sembunyi + slider skala proporsional
- *   50%–150% dengan nilai awal 100% (tengah indikator).
- * Pembaruan V1-r9:
- * - Jalur utama Mode Foto memakai Kamera Live WebRTC (tanpa layar konfirmasi ✓
- *   dan tanpa popup unduhan browser otomatis).
- * - Overlay guard hasil foto ber-watermark selama 1,5 detik (tahan double-tap,
- *   tap-to-dismiss aktif setelah 400ms).
- * - Hash SHA-256 dihitung asinkron, fallback Blob JPEG in-memory bila IndexedDB gagal,
- *   dan sinkronisasi metadata ke Firestore dijalankan setelah overlay tertutup.
- * - Fallback "Kamera HP" (native capture) tetap tersedia bila WebRTC ditolak/tidak didukung.
- * - Terkunci ke template tunggal Armor Polos (`armor_clean`) agar selaras & aman.
- * - Dukungan mode tamu `guest_local` (via sync.js) + tombol Unduh manual di Lightbox.
+ * app.js — Pengendali utama SATURN CAM Offline (V2-r10)
+ * Pembaruan V2-r10 (build 20261228-2-r10):
+ * - Share WA video langsung (strip ;codecs=... dari MIME agar navigator.canShare/share
+ *   menerima file video di Android/ColorOS) + tampilan tombol disamakan persis dengan
+ *   Share WA mode Foto (.btn-wa-text hijau polos + ikon SVG WhatsApp tanpa kotak).
+ * - Fullscreen kamera video aktif di mode Potret maupun Landscape (dock kontrol di luar
+ *   area watermark Saturn Verified).
+ * - Tombol mode Foto & Video dipindahkan ke sisi kiri & kanan tombol "Aktifkan Kamera"
+ *   secara seragam di tab Foto maupun Rekam Video.
+ * - Subjudul header "Kamera HP & Mode Offline" dihapus.
+ *
+ * Pembaruan V2-r9 (build 20261228-2-r9): Rebranding SATURN CAM, tombol Potret responsif,
+ * swipe 1:1 halus + preload, pencatatan kode asli murni latar belakang, hapus latar merah
+ * watermark, Cari Alamat Terdekat (teks polos), dan default Area Gedung InKes.
+ * Pembaruan V2-r8 (build 20261228-2-r8): Multi-WA di header, overlay cepat 400ms, swipe next/prev.
+ * Pembaruan V2-r7 (build 20261228-2-r7): Tombol orientasi Landscape / Potret (#btnVideoOrient).
+ * Pembaruan V2-r6 (build 20261228-2-r6): Aktifkan Kamera tab Foto langsung ke Kamera HP bawaan.
+ * Pembaruan V2-r5 (build 20261227-2-r5): Flash/Torch & perbaikan auto-rotation.
  */
 (function () {
   "use strict";
@@ -241,7 +194,7 @@
     inputAreaCustom: $("inputAreaCustom"),
     selectNote: $("selectNote"),
     inputNoteCustom: $("inputNoteCustom"),
-    // Foto (Kamera Live WebRTC + Overlay Guard + Fallback Kamera HP)
+    // Foto (Kamera HP bawaan + Overlay Guard + dukungan helper Kamera Live)
     viewPhoto: $("viewPhoto"),
     nativeCameraInput: $("nativeCameraInput"),
     photoStageCard: $("photoStageCard"),
@@ -322,7 +275,7 @@
     btnShareVideoWa: $("btnShareVideoWa"),
     btnSaveVideoAgain: $("btnSaveVideoAgain"),
     btnResetVideo: $("btnResetVideo"),
-    // Riwayat
+    // Riwayat (legacy, tidak ditampilkan di UI)
     viewHistory: $("viewHistory"),
     btnHistorySync: $("btnHistorySync"),
     btnClearSynced: $("btnClearSynced"),
@@ -410,7 +363,7 @@
   let photoOverlayOpenedAtMs = 0;
   let photoOverlayAutoTimer = null;
   let photoOverlayHintTimer = null;
-  let pendingSyncAfterOverlay = null; // Promise simpan DB + sha256 sebelum sync
+  let pendingSyncAfterOverlay = null;
   let pendingSyncCode = "";
 
   // State Kamera Live WebRTC (Mode VIDEO)
@@ -442,7 +395,7 @@
   let recentItemsCache = [];
   let lastKnownGps = null;
   let nearbySearchSeq = 0;
-  let memoryFallbackPhotos = []; // cadangan Blob JPEG bila IndexedDB gagal
+  let memoryFallbackPhotos = [];
   let currentTab = "photo";
   let isRecentSelectMode = false;
   const selectedRecentCodes = new Set();
@@ -530,6 +483,16 @@
     }
   }
 
+  function normalizeShareMime(rawMime, fileName) {
+    const base = String(rawMime || "").split(";")[0].trim().toLowerCase();
+    if (base && base !== "application/octet-stream") return base;
+    const fn = String(fileName || "").toLowerCase();
+    if (fn.endsWith(".mp4")) return "video/mp4";
+    if (fn.endsWith(".webm")) return "video/webm";
+    if (fn.endsWith(".png")) return "image/png";
+    return "image/jpeg";
+  }
+
   function buildShareCaption(rec) {
     const lines = [
       `*${rec.headerTitle || "LAPORAN HARIAN"}* — Saturn Verified`,
@@ -549,19 +512,26 @@
     if (!valid.length) return;
 
     try {
-      if (typeof File !== "undefined" && navigator.canShare && navigator.share) {
-        const files = valid.map((e) => new File(
-          [e.blob],
-          e.fileName || "saturn-verified.jpg",
-          { type: e.mimeType || e.blob.type || "image/jpeg" }
-        ));
-        if (navigator.canShare({ files })) {
+      if (typeof File !== "undefined" && navigator.share) {
+        const files = valid.map((e) => {
+          const fn = e.fileName || "saturn-verified.jpg";
+          const cleanMime = normalizeShareMime(e.mimeType || e.blob.type, fn);
+          const cleanBlob = (e.blob.type && e.blob.type.includes(";"))
+            ? new Blob([e.blob], { type: cleanMime })
+            : e.blob;
+          return new File([cleanBlob], fn, { type: cleanMime });
+        });
+        const canShareFiles = typeof navigator.canShare === "function"
+          ? navigator.canShare({ files })
+          : true;
+        if (canShareFiles) {
           await navigator.share({ files });
           return;
         }
       }
     } catch (err) {
       if (err && err.name === "AbortError") return;
+      console.warn("Share WA langsung gagal:", err);
     }
 
     valid.forEach((e, idx) => {
@@ -569,10 +539,13 @@
       if (idx === 0) triggerDownload(e.blob, fn);
       else setTimeout(() => triggerDownload(e.blob, fn), idx * 260);
     });
+    const isVideoShare = valid.some((e) => normalizeShareMime(e.mimeType || e.blob.type, e.fileName).startsWith("video/"));
     toast(
       valid.length > 1
         ? `Browser belum mendukung kirim ${valid.length} file sekaligus. File diunduh — lampirkan manual di WhatsApp.`
-        : "Browser belum mendukung Share WA langsung. File diunduh — lampirkan manual di WhatsApp.",
+        : (isVideoShare
+          ? "Browser belum mendukung Share WA langsung untuk format video ini. Video diunduh — lampirkan manual di WhatsApp."
+          : "Browser belum mendukung Share WA langsung. File diunduh — lampirkan manual di WhatsApp."),
       4200
     );
   }
@@ -777,7 +750,6 @@
     const ratioDiff = Math.max(srcRatio / dstRatio, dstRatio / srcRatio);
     let targetRatio = dstRatio;
     if (ratioDiff > 2.2) {
-      // Cegah crop ekstrem bila kamera desktop landscape dipakai di jendela potret sempit
       targetRatio = srcRatio > dstRatio ? srcRatio / 1.85 : srcRatio * 1.85;
     }
     if (srcRatio > targetRatio) {
@@ -1043,13 +1015,17 @@
     if (mode === "video") switchTab("video");
   }
 
-  // ---------------- Tab ----------------
+  // ---------------- Tab / Mode Switch (kiri–kanan tombol Aktifkan Kamera) ----------------
   function switchTab(tab) {
     currentTab = (tab === "video") ? "video" : "photo";
-    document.querySelectorAll(".mode-tab").forEach((btn) => {
+    document.querySelectorAll(".mode-tab, .mode-switch-btn").forEach((btn) => {
       const active = btn.dataset.tab === currentTab;
       btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-selected", active ? "true" : "false");
+      if (btn.classList.contains("mode-switch-btn")) {
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      } else {
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      }
     });
     if (el.viewPhoto) el.viewPhoto.hidden = currentTab !== "photo";
     if (el.viewVideo) el.viewVideo.hidden = currentTab !== "video";
@@ -1090,7 +1066,6 @@
     photoOverlayUrl = URL.createObjectURL(blob);
     el.photoOverlayImg.src = photoOverlayUrl;
     el.photoOverlayCode.textContent = code || "WDH-";
-    // Restart progress bar 380ms (tutup otomatis 400ms)
     el.photoOverlayFill.classList.remove("is-running");
     void el.photoOverlayFill.offsetWidth;
     el.photoOverlayFill.classList.add("is-running");
@@ -1158,12 +1133,11 @@
     if (photoHiddenVideoEl && photoMediaStream) {
       schedulePhotoLoop();
     }
-    // Sinkronisasi metadata & hash ke Firestore dimulai setelah overlay guard tertutup
     runDeferredSyncAfterOverlay();
     return true;
   }
 
-  // ---------------- Simpan & Proses Hasil Foto (Dipakai WebRTC Live & Fallback Kamera HP) ----------------
+  // ---------------- Simpan & Proses Hasil Foto ----------------
   async function finalizeCapturedPhoto(canvas, now, code, fromLiveCamera) {
     const settings = window.WDHWatermark.getSettings();
     const areaVal = getAreaValue();
@@ -1259,7 +1233,6 @@
     updateSharePhotoWaVisibility();
     updateHudLastThumb(blob);
 
-    // Tampilkan overlay singkat 400ms segera tanpa menunggu penulisan IndexedDB
     if (!fromLiveCamera) {
       triggerShutterFlash();
       if (navigator.vibrate) {
@@ -1288,7 +1261,6 @@
       capturedWib: wib.waktuPhoto
     };
 
-    // Simpan antrean & foto terbaru secara paralel di latar belakang
     const dbAndShaJob = (async () => {
       const [queueRes, photoRes] = await Promise.allSettled([
         window.WDHOfflineDB.saveRecord(localRecordFallback),
@@ -1341,7 +1313,7 @@
     pendingSyncCode = code;
   }
 
-  // ---------------- Mode FOTO: Kamera Live WebRTC (Utama, Fullscreen V2 r1) ----------------
+  // ---------------- Mode FOTO: Helper Kamera Live WebRTC ----------------
   async function startPhotoCameraStream(silentOnFail = false, keepFullscreen = false) {
     stopCameraStream();
     stopPhotoCameraStream(false, keepFullscreen);
@@ -1439,7 +1411,6 @@
     if (el.btnSnapPhoto) el.btnSnapPhoto.disabled = true;
     el.btnTakePhoto.disabled = true;
 
-    // Umpan balik instan (kilat + getar langsung saat tombol disentuh)
     triggerShutterFlash();
     if (navigator.vibrate) {
       try { navigator.vibrate(20); } catch (_) {}
@@ -1484,19 +1455,7 @@
     }
   }
 
-  async function tryAutoStartPhotoCamera() {
-    if (currentTab !== "photo" || photoMediaStream) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    if (!navigator.permissions || typeof navigator.permissions.query !== "function") return;
-    try {
-      const perm = await navigator.permissions.query({ name: "camera" });
-      if (perm && perm.state === "granted" && currentTab === "photo" && !photoMediaStream) {
-        startPhotoCameraStream(true);
-      }
-    } catch (_) {}
-  }
-
-  // ---------------- Mode FOTO Fallback: Kamera Bawaan HP ----------------
+  // ---------------- Mode FOTO Utama: Kamera Bawaan HP ----------------
   async function loadPhotoFile(file) {
     if (!file || isCapturingPhoto) return;
     if (photoMediaStream) stopPhotoCameraStream(true, false);
@@ -1558,7 +1517,7 @@
     }
   }
 
-  // ---------------- Switch Cepat HUD Foto -> Mode Rekam Video (V2 r2) ----------------
+  // ---------------- Switch Cepat HUD Foto -> Mode Rekam Video ----------------
   async function switchPhotoCamToVideoMode() {
     if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
     const hadPhotoCam = Boolean(photoMediaStream);
@@ -1569,7 +1528,6 @@
       toast("Beralih ke Mode Rekam Video…", 1300);
       switchTab("video");
       if (hadPhotoCam) {
-        // Jeda singkat agar driver kamera Android/ColorOS melepas handle sebelum buka ulang + audio
         await new Promise((resolve) => setTimeout(resolve, 140));
       }
       if (currentTab === "video") {
@@ -1581,7 +1539,7 @@
     }
   }
 
-  // ---------------- Mode VIDEO ----------------
+  // ---------------- Mode VIDEO (Fullscreen Potret & Landscape V2 r10) ----------------
   function computeExactCoverCrop(srcW, srcH, dstW, dstH) {
     if (!srcW || !srcH || !dstW || !dstH) {
       return { sx: 0, sy: 0, sw: srcW, sh: srcH };
@@ -1608,6 +1566,10 @@
     if (videoOrientMode === "portrait") {
       return vw > vh ? { outW: 720, outH: 1280 } : { outW: vw, outH: vh };
     }
+    // Mode auto: bila layar HP potret namun sensor mengirim landscape, center-crop 720x1280 agar fullscreen penuh
+    if (window.innerHeight > window.innerWidth && vw > vh) {
+      return { outW: 720, outH: 1280 };
+    }
     return { outW: vw, outH: vh };
   }
 
@@ -1627,8 +1589,10 @@
   }
 
   function syncVideoFullscreenUI() {
-    const active = Boolean(currentTab === "video" && mediaStream && videoOrientMode === "landscape");
-    document.body.classList.toggle("is-video-landscape-fs", active);
+    const active = Boolean(currentTab === "video" && mediaStream);
+    const isLand = Boolean(active && videoOrientMode === "landscape");
+    document.body.classList.toggle("is-video-cam-fs", active);
+    document.body.classList.toggle("is-video-landscape-fs", isLand);
     if (el.videoStageCard) el.videoStageCard.classList.toggle("is-video-fullscreen", active);
     if (el.videoActionRow) el.videoActionRow.classList.toggle("is-video-fs-dock", active);
   }
@@ -1754,7 +1718,7 @@
       syncVideoOrientButtonUI(false);
       exitVideoFullscreenAndUnlock(true);
       if (!silent) {
-        toast("Mode Potret aktif.", 1800);
+        toast("Mode Potret layar penuh aktif.", 1800);
       }
     }
   }
@@ -1981,9 +1945,10 @@
       el.btnRecordToggle.textContent = "● Mulai Rekam";
       setVideoOrientLockedUI(false);
 
-      const actualMime = (mediaRecorder && mediaRecorder.mimeType) || mimeType || "video/webm";
-      const ext = actualMime.includes("mp4") ? "mp4" : "webm";
-      const blob = new Blob(recordedChunks, { type: actualMime });
+      const rawMime = (mediaRecorder && mediaRecorder.mimeType) || mimeType || "video/webm";
+      const ext = rawMime.includes("mp4") ? "mp4" : "webm";
+      const cleanMime = normalizeShareMime(rawMime, ext === "mp4" ? "video.mp4" : "video.webm");
+      const blob = new Blob(recordedChunks, { type: cleanMime });
       const settings = window.WDHWatermark.getSettings();
       const areaVal = getAreaValue();
       const noteVal = getNoteValue();
@@ -1993,7 +1958,7 @@
       const fallbackRec = {
         code: currentVideoCode,
         mediaType: "video",
-        mimeType: actualMime,
+        mimeType: cleanMime,
         fileName,
         fileSize: blob.size,
         sha256: "",
@@ -2019,7 +1984,7 @@
 
       if (lastVideo && lastVideo.url) URL.revokeObjectURL(lastVideo.url);
       const playbackUrl = URL.createObjectURL(blob);
-      lastVideo = { blob, fileName, code: currentVideoCode, url: playbackUrl, record: rec };
+      lastVideo = { blob, fileName, mimeType: cleanMime, code: currentVideoCode, url: playbackUrl, record: rec };
 
       stopCameraStream();
       el.videoLiveCanvas.hidden = true;
@@ -2030,7 +1995,6 @@
       el.videoResultMeta.hidden = false;
       el.videoStatusLine.textContent = "Video siap dibagikan ke WhatsApp atau disimpan manual (Simpan Video).";
 
-      // SHA-256 asinkron lalu sinkronisasi
       (async () => {
         try {
           const hash = await window.WDHSync.computeSha256(blob);
@@ -3024,18 +2988,19 @@
 
   // ---------------- Event Bindings ----------------
   function bindEvents() {
-    document.querySelectorAll(".mode-tab").forEach((btn) => {
-      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    document.querySelectorAll(".mode-tab, .mode-switch-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextTab = btn.dataset.tab;
+        if (nextTab && nextTab !== currentTab) switchTab(nextTab);
+      });
     });
 
-    // Preset judul header di modal pengaturan
     document.querySelectorAll("[data-header-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         el.wmHeaderTitleInput.value = btn.dataset.headerPreset || window.WDHWatermark.DEFAULT_HEADER_TITLE;
       });
     });
 
-    // Nama Personil (di layar utama, di atas Area)
     const syncPersonInput = () => {
       const val = getPersonInputValue();
       try {
@@ -3048,7 +3013,6 @@
     el.inputPersonName.addEventListener("input", syncPersonInput);
     el.inputPersonName.addEventListener("change", syncPersonInput);
 
-    // Dropdown Area / Lokasi (sinkron dua arah dengan HUD kamera)
     const saveAreaSelection = () => {
       const isCustom = el.selectArea.value === "__custom__";
       el.inputAreaCustom.hidden = !isCustom;
@@ -3061,7 +3025,6 @@
     });
     el.inputAreaCustom.addEventListener("input", saveAreaSelection);
 
-    // Dropdown Keterangan Opsional (sinkron dua arah dengan HUD kamera)
     const saveNoteSelection = () => {
       const isCustom = el.selectNote.value === "__custom__";
       el.inputNoteCustom.hidden = !isCustom;
@@ -3074,7 +3037,6 @@
     });
     el.inputNoteCustom.addEventListener("input", saveNoteSelection);
 
-    // HUD Kamera Live (V2 r1)
     const openHudCustomField = (kind) => {
       if (!el.hudCustomRow) return;
       el.hudCustomRow.hidden = false;
@@ -3160,7 +3122,6 @@
       });
     }
 
-    // Foto: Kamera HP bawaan (tombol "Aktifkan Kamera") + Overlay singkat otomatis 400ms
     if (el.btnSnapPhoto) el.btnSnapPhoto.addEventListener("click", () => captureLivePhoto());
     el.btnSwitchPhotoFacing.addEventListener("click", () => {
       if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
@@ -3171,7 +3132,6 @@
     if (el.btnToggleFlash) el.btnToggleFlash.addEventListener("click", () => toggleTorch());
     if (el.btnVideoFlash) el.btnVideoFlash.addEventListener("click", () => toggleTorch());
 
-    // Swipe kiri/kanan halus (mengikuti jari 1:1) & ketuk pada pratinjau besar kartu utama
     if (el.photoStageViewport) {
       const snapBackPreview = () => {
         el.photoPreviewCanvas.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
@@ -3271,14 +3231,11 @@
       if (f) loadPhotoFile(f);
     });
 
-
-    // Multiselect Foto Terbaru
     el.btnRecentSelectAll.addEventListener("click", toggleSelectAllRecent);
     el.btnRecentDeleteSelected.addEventListener("click", deleteSelectedRecentPhotos);
     el.btnRecentShareWa.addEventListener("click", shareSelectedRecentPhotos);
     el.btnRecentCancelSelect.addEventListener("click", exitRecentSelectMode);
 
-    // Lightbox Foto Terbaru (Zoom / Unduh / Share WA / Hapus)
     el.btnCloseLightbox.addEventListener("click", closeLightbox);
     const snapBackLightbox = () => {
       el.lightboxImg.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
@@ -3377,7 +3334,6 @@
     el.btnLightboxShareWa.addEventListener("click", shareLightboxPhoto);
     el.btnLightboxDelete.addEventListener("click", deleteLightboxPhoto);
 
-    // Modal konfirmasi keluar & tombol Kembali HP
     el.btnExitCancel.addEventListener("click", () => {
       closeExitConfirm();
       allowNativeExitUntil = 0;
@@ -3430,13 +3386,14 @@
       else if (!el.settingsModal.hidden) closeSettings(true);
       else if (!el.photoLightboxModal.hidden) closeLightbox();
       else if (isRecentSelectMode) exitRecentSelectMode();
-      else if (videoOrientMode === "landscape" && mediaStream) {
-        if (isRecording) toast("Hentikan rekaman dulu sebelum keluar dari mode Landscape.", 2400);
-        else setVideoOrientationMode("portrait");
+      else if (mediaStream && currentTab === "video") {
+        if (isRecording) toast("Hentikan rekaman dulu sebelum keluar dari kamera video.", 2400);
+        else if (videoOrientMode === "landscape") setVideoOrientationMode("portrait");
+        else stopCameraStream();
       }
       else if (currentTab !== "photo") {
         switchTab("photo");
-        if (isRecording) toast("Rekaman masih berjalan di tab Rekam Video.");
+        if (isRecording) toast("Rekaman masih berjalan di tab Video.");
       }
     });
 
@@ -3450,7 +3407,7 @@
     if (el.btnVideoOrient) {
       el.btnVideoOrient.addEventListener("click", () => {
         if (isRecording) {
-          toast("Hentikan rekaman dulu sebelum kembali ke mode Potret.", 2400);
+          toast("Hentikan rekaman dulu sebelum mengubah orientasi.", 2400);
           return;
         }
         if (!mediaStream) return;
@@ -3471,7 +3428,7 @@
           videoEnteredFullscreen = false;
           if (!isRecording && videoOrientMode === "landscape" && mediaStream) {
             setVideoOrientationMode("portrait", true);
-            toast("Kembali ke mode Potret.", 1800);
+            toast("Kembali ke mode Potret layar penuh.", 1800);
           }
         }
       }
@@ -3492,7 +3449,7 @@
       shareMediaToWhatsApp([{
         blob: lastVideo.blob,
         fileName: lastVideo.fileName,
-        mimeType: lastVideo.blob.type
+        mimeType: lastVideo.mimeType || lastVideo.blob.type
       }]);
     });
     el.btnResetVideo.addEventListener("click", () => {
@@ -3679,17 +3636,21 @@
       exitRecentSelectMode();
       return;
     }
-    if (videoOrientMode === "landscape" && mediaStream) {
+    if (mediaStream && currentTab === "video") {
       if (isRecording) {
-        toast("Hentikan rekaman dulu sebelum keluar dari mode Landscape.", 2400);
+        toast("Hentikan rekaman dulu sebelum keluar dari kamera video.", 2400);
         return;
       }
-      setVideoOrientationMode("portrait");
+      if (videoOrientMode === "landscape") {
+        setVideoOrientationMode("portrait");
+        return;
+      }
+      stopCameraStream();
       return;
     }
     if (currentTab !== "photo") {
       switchTab("photo");
-      if (isRecording) toast("Rekaman masih berjalan di tab Rekam Video.");
+      if (isRecording) toast("Rekaman masih berjalan di tab Video.");
       return;
     }
     openExitConfirm();
@@ -3734,7 +3695,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261228-2-r9").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261228-2-r10").catch(() => {});
     });
   }
 
@@ -3750,12 +3711,11 @@
   registerSw();
 })();
 
-/* === V2-r9 (build 20261228-2-r9): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r10 (build 20261228-2-r10): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261228-2-r9";
+  const BUILD_TAG = "20261228-2-r10";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
-  // Offscreen cache metadata & 1-second aligned tick hook (berhenti saat tab tersembunyi)
   window.__SATURN_OFFSCREEN_CACHE__ = {
     enabled: typeof OffscreenCanvas !== "undefined",
     lastTickSecond: -1,
@@ -3779,11 +3739,6 @@
     tickTimer = setTimeout(alignSecondTick, delay);
   }
 
-  // Auto-Rotation Handler:
-  // - Saat viewport/OS sudah landscape (auto-rotate HP aktif), --saturn-rot-deg = 0deg
-  //   sehingga ikon kamera tetap tegak normal (tidak miring -90deg).
-  // - Saat layar dikunci potret tetapi HP dimiringkan fisik, devicemotion memutar ikon
-  //   agar tetap tegak terhadap mata pengguna.
   let currentAngle = 0;
   let currentMode = "portrait";
   let lockedTiltDeg = 0;

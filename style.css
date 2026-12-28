@@ -1,4 +1,4 @@
-/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r8) */
+/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r10) */
 :root {
   --bg-deep: #04161a;
   --bg-surface: #072227;
@@ -186,7 +186,7 @@ body {
 
 .notice[hidden] { display: none; }
 
-/* Tab mode FOTO / VIDEO / RIWAYAT */
+/* Tab mode FOTO / VIDEO (legacy fallback) */
 .mode-tabs {
   display: flex;
   gap: 18px;
@@ -522,7 +522,7 @@ body {
   color: var(--text-muted);
 }
 
-/* Daftar Riwayat */
+/* Daftar Riwayat (legacy) */
 .history-header {
   display: flex;
   align-items: center;
@@ -1107,7 +1107,6 @@ body {
   border-top: 1px solid var(--line-subtle);
 }
 
-
 /* =========================================================================
    V2 r2 — Mode Kamera Live Layar Penuh Edge-to-Edge, Shutter Bulat, Share WA
    (Flip kamera di bar atas kanan, tombol mode Rekam Video di dock kanan bawah)
@@ -1169,10 +1168,7 @@ body.is-photo-cam-active .toast {
   background: #000000;
 }
 
-.stage-card.is-fullscreen.is-aspect-full .photo-stage-viewport canvas {
-  object-fit: contain;
-}
-
+.stage-card.is-fullscreen.is-aspect-full .photo-stage-viewport canvas,
 .stage-card.is-fullscreen.is-aspect-original .photo-stage-viewport canvas {
   object-fit: contain;
 }
@@ -1463,7 +1459,7 @@ body.is-photo-cam-active .toast {
   border-color: rgba(251, 113, 133, 0.9);
 }
 
-/* Header Foto Terbaru + Tombol Share WA teks hijau polos tanpa kartu */
+/* Header Foto Terbaru + Tombol Share WA teks hijau polos tanpa kartu (dipakai juga di hasil Video) */
 .recent-head-left {
   display: inline-flex;
   align-items: center;
@@ -1509,7 +1505,6 @@ body.is-photo-cam-active .toast {
   flex-shrink: 0;
 }
 
-
 /* =========================================================================
    V2 r5 (build 20261227-2-r5) — Flash/Torch HUD, Auto-Rotation & Landscape
    ========================================================================= */
@@ -1524,7 +1519,6 @@ body.is-photo-cam-active .toast {
   }
 }
 
-/* Ukuran ikon top HUD sedikit kompak di layar sangat sempit (320px–360px) */
 @media (max-width: 380px) {
   .cam-hud-icon-btn {
     width: 36px;
@@ -1536,7 +1530,6 @@ body.is-photo-cam-active .toast {
   }
 }
 
-/* Tombol Flash / Torch di HUD Kamera Live Foto & bar Rekam Video */
 .cam-hud-flash-btn .flash-slash,
 .btn-video-flash .flash-slash {
   opacity: 0.9;
@@ -1574,8 +1567,6 @@ body.is-photo-cam-active .toast {
   color: #facc15;
 }
 
-/* Counter-rotation hanya pada SVG/gambar ikon (tidak dobel ke tombol, tidak memiringkan pill Penuh/Asli).
-   Saat viewport sudah landscape, JS menyetel --saturn-rot-deg ke 0deg. */
 .cam-hud-icon-btn svg,
 .cam-dock-icon-btn svg,
 .cam-last-thumb img,
@@ -1584,8 +1575,6 @@ body.is-photo-cam-active .toast {
   transform: rotate(var(--saturn-rot-deg));
 }
 
-/* Tata letak layar penuh saat HP miring (Landscape):
-   Top bar ramping 1 baris + viewport maksimal + shutter dock vertikal kanan */
 @media (orientation: landscape) and (max-height: 600px) {
   body.is-photo-cam-active .toast {
     top: calc(54px + env(safe-area-inset-top, 0px));
@@ -1705,7 +1694,8 @@ body.is-photo-cam-active .toast {
   display: inline;
 }
 
-body.is-video-landscape-fs {
+body.is-video-landscape-fs,
+body.is-video-cam-fs {
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -1726,9 +1716,9 @@ body.is-video-landscape-fs {
   justify-content: center;
   overflow: hidden;
   padding:
-    env(safe-area-inset-top, 0px)
+    max(6px, env(safe-area-inset-top, 0px))
     env(safe-area-inset-right, 0px)
-    calc(96px + env(safe-area-inset-bottom, 0px))
+    calc(110px + env(safe-area-inset-bottom, 0px))
     env(safe-area-inset-left, 0px);
 }
 
@@ -1758,16 +1748,16 @@ body.is-video-landscape-fs {
   margin-top: 0 !important;
   padding:
     10px
-    max(12px, env(safe-area-inset-right, 0px))
+    max(10px, env(safe-area-inset-right, 0px))
     max(12px, env(safe-area-inset-bottom, 0px))
-    max(12px, env(safe-area-inset-left, 0px));
-  background: rgba(2, 10, 12, 0.92);
+    max(10px, env(safe-area-inset-left, 0px));
+  background: rgba(2, 10, 12, 0.94);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 10px;
+  gap: 6px 10px;
 }
 
 @media (orientation: landscape) {
@@ -1932,4 +1922,88 @@ body.is-video-landscape-fs {
 .nearby-result-item.is-selected {
   color: #67e8f9;
   font-weight: 600;
+}
+
+/* =========================================================================
+   V2 r10 (build 20261228-2-r10) — Tombol Mode Kiri–Kanan, Fullscreen Video
+   Potret & Share WA Video Polos
+   ========================================================================= */
+.action-row-mode {
+  flex-wrap: nowrap;
+  gap: 10px 16px;
+}
+
+.action-row-mode .btn-primary {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mode-switch-btn {
+  position: relative;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  padding: 8px 6px;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mode-switch-btn.is-active {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+}
+
+.mode-switch-btn:hover,
+.mode-switch-btn:focus-visible {
+  color: var(--gold-soft);
+  outline: none;
+}
+
+@media (max-width: 420px) {
+  .action-row-mode {
+    gap: 8px 10px;
+  }
+  .action-row-mode .btn-primary {
+    padding: 12px 18px;
+    font-size: 0.90rem;
+  }
+  .mode-switch-btn {
+    font-size: 0.82rem;
+    padding: 8px 4px;
+  }
+}
+
+/* Sembunyikan tombol pindah mode saat kamera video live sedang fullscreen */
+#videoActionRow.is-video-fs-dock .inline-mode-btn {
+  display: none !important;
+}
+
+/* Toast saat kamera video live fullscreen (tidak menutupi badge REC di kiri atas) */
+body.is-video-cam-fs .toast {
+  top: calc(52px + env(safe-area-inset-top, 0px));
+}
+
+/* Tombol dock potret lebih rapi agar tidak tumpang tindih dengan watermark */
+@media (orientation: portrait) {
+  #videoActionRow.is-video-fs-dock .btn-bare {
+    font-size: 0.79rem;
+    padding: 7px 6px;
+  }
+  #videoActionRow.is-video-fs-dock .btn-primary.is-record {
+    padding: 10px 16px;
+    font-size: 0.86rem;
+  }
+}
+
+/* Baris tombol hasil rekaman video dengan Share WA hijau polos */
+.video-result-actions {
+  gap: 12px 18px;
+}
+
+.video-result-actions .btn-wa-text {
+  padding: 6px 4px;
+  font-size: 0.85rem;
+  white-space: nowrap;
 }
