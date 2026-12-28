@@ -1,4 +1,4 @@
-/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r6) */
+/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r7) */
 :root {
   --bg-deep: #04161a;
   --bg-surface: #072227;
@@ -1664,5 +1664,135 @@ body.is-photo-cam-active .toast {
   .mode-tab {
     padding: 8px 10px;
     font-size: 0.9rem;
+  }
+}
+
+/* =========================================================================
+   V2 r7 (build 20261228-2-r7) — Tombol & Mode Fullscreen Landscape Video
+   ========================================================================= */
+.btn-video-orient .orient-icon-port {
+  display: none;
+}
+
+.btn-video-orient[aria-pressed="true"] {
+  color: #facc15;
+}
+
+.btn-video-orient[aria-pressed="true"] .orient-icon-land {
+  display: none;
+}
+
+.btn-video-orient[aria-pressed="true"] .orient-icon-port {
+  display: inline;
+}
+
+body.is-video-landscape-fs {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#videoStageCard.is-video-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    calc(96px + env(safe-area-inset-bottom, 0px))
+    env(safe-area-inset-left, 0px);
+}
+
+#videoStageCard.is-video-fullscreen canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  background: #000000;
+}
+
+#videoStageCard.is-video-fullscreen .rec-badge {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  z-index: 56;
+}
+
+#videoActionRow.is-video-fs-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 55;
+  margin-top: 0 !important;
+  padding:
+    10px
+    max(12px, env(safe-area-inset-right, 0px))
+    max(12px, env(safe-area-inset-bottom, 0px))
+    max(12px, env(safe-area-inset-left, 0px));
+  background: rgba(2, 10, 12, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 10px;
+}
+
+@media (orientation: landscape) {
+  #videoStageCard.is-video-fullscreen {
+    padding:
+      env(safe-area-inset-top, 0px)
+      calc(118px + env(safe-area-inset-right, 0px))
+      env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
+  }
+
+  #videoActionRow.is-video-fs-dock {
+    top: 0;
+    left: auto;
+    right: 0;
+    bottom: 0;
+    width: calc(118px + env(safe-area-inset-right, 0px));
+    border-top: none;
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    padding:
+      max(10px, env(safe-area-inset-top, 0px))
+      max(10px, env(safe-area-inset-right, 0px))
+      max(10px, env(safe-area-inset-bottom, 0px))
+      10px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: center;
+    gap: 8px;
+    overflow-y: auto;
+  }
+
+  #videoActionRow.is-video-fs-dock .btn-bare {
+    justify-content: center;
+    text-align: center;
+    font-size: 0.78rem;
+    padding: 8px 6px;
+    white-space: normal;
+  }
+
+  #videoActionRow.is-video-fs-dock .btn-primary.is-record {
+    justify-content: center;
+    text-align: center;
+    font-size: 0.80rem;
+    padding: 12px 8px;
+    border-radius: 14px;
+    line-height: 1.2;
   }
 }

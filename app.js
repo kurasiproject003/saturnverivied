@@ -1,5 +1,12 @@
 /**
- * app.js — Pengendali utama Saturn Verified Offline (V2-r6)
+ * app.js — Pengendali utama Saturn Verified Offline (V2-r7)
+ * Pembaruan V2-r7 (build 20261228-2-r7):
+ * - Tambah tombol orientasi Landscape / Potret (#btnVideoOrient) di mode Rekam Video
+ *   dengan pendekatan gabungan: coba layar penuh + screen.orientation.lock("landscape")
+ *   lalu fallback otomatis ke kanvas 1280×720 (exact center-crop tanpa distorsi).
+ * - Orientasi otomatis dikunci selama perekaman berlangsung agar ukuran frame
+ *   captureStream(30) stabil, dan kembali normal saat kamera ditutup / selesai rekam.
+ * - Sinkronisasi SW & BUILD_TAG ke 20261228-2-r7 (sync.js & watermark.js tidak diubah).
  * Pembaruan V2-r6 (build 20261228-2-r6):
  * - Tombol "Aktifkan Kamera" di tab Foto kini langsung memicu Kamera HP bawaan
  *   (#nativeCameraInput via #btnTakePhoto); pemicu & auto-start kamera live WebRTC
@@ -295,6 +302,8 @@
     btnLightboxDelete: $("btnLightboxDelete"),
     // Video
     viewVideo: $("viewVideo"),
+    videoStageCard: $("videoStageCard"),
+    videoActionRow: $("videoActionRow"),
     recBadge: $("recBadge"),
     recTimer: $("recTimer"),
     videoPlaceholder: $("videoPlaceholder"),
@@ -304,6 +313,7 @@
     btnRecordToggle: $("btnRecordToggle"),
     btnVideoFlash: $("btnVideoFlash"),
     btnSwitchFacing: $("btnSwitchFacing"),
+    btnVideoOrient: $("btnVideoOrient"),
     btnStopCam: $("btnStopCam"),
     videoResultMeta: $("videoResultMeta"),
     videoVerifyCodeText: $("videoVerifyCodeText"),
@@ -411,6 +421,13 @@
   let recStartMs = 0;
   let recTimerInterval = null;
   let currentVideoCode = "";
+  let videoOrientMode = "auto"; // "auto" | "landscape" | "portrait"
+  let videoEnteredFullscreen = false;
+  let isProgrammaticFsExit = false;
+  let isSwitchingVideoOrient = false;
+  let lastOrientBtnState = "";
+  let lastVideoCanvasW = 0;
+  let lastVideoCanvasH = 0;
 
   // State Pengaturan, Riwayat & Lightbox
   let activeSettingsSnapshot = null;
@@ -990,6 +1007,7 @@
     if (currentTab !== "video" && !isRecording && mediaStream) {
       stopCameraStream();
     }
+    syncVideoFullscreenUI();
     if (currentTab === "history") {
       renderHistory();
     }
@@ -1511,10 +1529,139 @@
   }
 
   // ---------------- Mode VIDEO ----------------
-  async function startCameraStream() {
+  function computeExactCoverCrop(srcW, srcH, dstW, dstH) {
+    if (!srcW || !srcH || !dstW || !dstH) {
+      return { sx: 0, sy: 0, sw: srcW, sh: srcH };
+    }
+    const srcRatio = srcW / srcH;
+    const dstRatio = dstW / dstH;
+    if (Math.abs(srcRatio - dstRatio) < 0.01) {
+      return { sx: 0, sy: 0, sw: srcW, sh: srcH };
+    }
+    if (srcRatio > dstRatio) {
+      const sw = Math.max(1, Math.round(srcH * dstRatio));
+      const sx = Math.max(0, Math.round((srcW - sw) / 2));
+      return { sx, sy: 0, sw, sh: srcH };
+    }
+    const sh = Math.max(1, Math.round(srcW / dstRatio));
+    const sy = Math.max(0, Math.round((srcH - sh) / 2));
+    return { sx: 0, sy, sw: srcW, sh };
+  }
+
+  function computeVideoTargetSize(vw, vh) {
+    if (videoOrientMode === "landscape") {
+      return { outW: 1280, outH: 720 };
+    }
+    if (videoOrientMode === "portrait") {
+      return vw > vh ? { outW: 720, outH: 1280 } : { outW: vw, outH: vh };
+    }
+    return { outW: vw, outH: vh };
+  }
+
+  function syncVideoOrientButtonUI(isLandscapeActive) {
+    if (!el.btnVideoOrient) return;
+    const key = isLandscapeActive ? "land" : "port";
+    if (key === lastOrientBtnState) return;
+    lastOrientBtnState = key;
+    el.btnVideoOrient.setAttribute("aria-pressed", isLandscapeActive ? "true" : "false");
+    el.btnVideoOrient.setAttribute(
+      "aria-label",
+      isLandscapeActive ? "Kembali ke mode Potret" : "Ubah video ke mode Landscape"
+    );
+    el.btnVideoOrient.title = isLandscapeActive ? "Kembali ke mode Potret" : "Ubah ke mode Landscape";
+    const span = el.btnVideoOrient.querySelector("span");
+    if (span) span.textContent = isLandscapeActive ? "Potret" : "Landscape";
+  }
+
+  function syncVideoFullscreenUI() {
+    const active = Boolean(currentTab === "video" && mediaStream && videoOrientMode === "landscape");
+    document.body.classList.toggle("is-video-landscape-fs", active);
+    if (el.videoStageCard) el.videoStageCard.classList.toggle("is-video-fullscreen", active);
+    if (el.videoActionRow) el.videoActionRow.classList.toggle("is-video-fs-dock", active);
+  }
+
+  function exitVideoFullscreenAndUnlock() {
+    syncVideoFullscreenUI();
+    try {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.unlock === "function") {
+        window.screen.orientation.unlock();
+      }
+    } catch (_) {}
+    if (document.fullscreenElement && videoEnteredFullscreen) {
+      isProgrammaticFsExit = true;
+      videoEnteredFullscreen = false;
+      const p = document.exitFullscreen ? document.exitFullscreen() : null;
+      if (p && typeof p.finally === "function") {
+        p.catch(() => {}).finally(() => { isProgrammaticFsExit = false; });
+      } else {
+        isProgrammaticFsExit = false;
+      }
+    } else {
+      videoEnteredFullscreen = false;
+    }
+  }
+
+  async function setVideoOrientationMode(nextMode, silent = false) {
+    if (isRecording || isSwitchingVideoOrient || !mediaStream) return;
+    isSwitchingVideoOrient = true;
+    try {
+      if (nextMode === "landscape") {
+        videoOrientMode = "landscape";
+        syncVideoOrientButtonUI(true);
+        syncVideoFullscreenUI();
+
+        let locked = false;
+        const rootEl = document.documentElement;
+        if (!document.fullscreenElement && rootEl && typeof rootEl.requestFullscreen === "function") {
+          try {
+            await rootEl.requestFullscreen({ navigationUI: "hide" });
+            videoEnteredFullscreen = true;
+          } catch (_) {
+            try {
+              await rootEl.requestFullscreen();
+              videoEnteredFullscreen = true;
+            } catch (_) {
+              videoEnteredFullscreen = false;
+            }
+          }
+        }
+        if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
+          try {
+            await window.screen.orientation.lock("landscape");
+            locked = true;
+          } catch (_) {
+            locked = false;
+          }
+        }
+        if (!silent) {
+          toast(
+            locked
+              ? "Mode Landscape layar penuh aktif (1280×720)."
+              : "Mode Landscape aktif (kanvas 1280×720).",
+            2400
+          );
+        }
+      } else {
+        videoOrientMode = "portrait";
+        syncVideoOrientButtonUI(false);
+        exitVideoFullscreenAndUnlock();
+        if (!silent) {
+          toast("Mode Potret aktif.", 1800);
+        }
+      }
+    } finally {
+      isSwitchingVideoOrient = false;
+    }
+  }
+
+  async function startCameraStream(preserveOrient = false) {
     stopPhotoCameraStream(false);
-    stopCameraStream();
+    stopCameraStream(preserveOrient);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (preserveOrient) {
+        videoOrientMode = "auto";
+        exitVideoFullscreenAndUnlock();
+      }
       toast("Kamera WebRTC tidak didukung browser ini.");
       return;
     }
@@ -1531,6 +1678,16 @@
         });
         toast("Mikrofon tidak diizinkan — merekam tanpa suara.");
       } catch (err) {
+        if (preserveOrient) {
+          videoOrientMode = "auto";
+          exitVideoFullscreenAndUnlock();
+          el.btnStartCam.hidden = false;
+          if (el.btnVideoOrient) el.btnVideoOrient.hidden = true;
+          if (!lastVideo) {
+            el.videoLiveCanvas.hidden = true;
+            el.videoPlaceholder.hidden = false;
+          }
+        }
         toast("Izin kamera ditolak: " + (err.message || err));
         return;
       }
@@ -1553,7 +1710,15 @@
     el.btnRecordToggle.hidden = false;
     if (el.btnVideoFlash) el.btnVideoFlash.hidden = false;
     el.btnSwitchFacing.hidden = false;
+    if (el.btnVideoOrient) {
+      el.btnVideoOrient.hidden = false;
+      el.btnVideoOrient.disabled = false;
+    }
     el.btnStopCam.hidden = false;
+    syncVideoFullscreenUI();
+    lastOrientBtnState = "";
+    if (videoOrientMode === "landscape") syncVideoOrientButtonUI(true);
+    else if (videoOrientMode === "portrait") syncVideoOrientButtonUI(false);
     syncTorchAvailabilityForTrack(getLiveVideoTrackFromStream(mediaStream), facingMode);
     currentVideoCode = window.WDHWatermark.generateVerifyCode(new Date());
 
@@ -1565,17 +1730,22 @@
       }
       const vw = hiddenVideoEl.videoWidth;
       const vh = hiddenVideoEl.videoHeight;
-      if (el.videoLiveCanvas.width !== vw || el.videoLiveCanvas.height !== vh) {
-        el.videoLiveCanvas.width = vw;
-        el.videoLiveCanvas.height = vh;
+      const { outW, outH } = computeVideoTargetSize(vw, vh);
+      lastVideoCanvasW = outW;
+      lastVideoCanvasH = outH;
+      if (el.videoLiveCanvas.width !== outW || el.videoLiveCanvas.height !== outH) {
+        el.videoLiveCanvas.width = outW;
+        el.videoLiveCanvas.height = outH;
       }
+      syncVideoOrientButtonUI(outW > outH);
+      const crop = computeExactCoverCrop(vw, vh, outW, outH);
       const ctx = el.videoLiveCanvas.getContext("2d");
       ctx.save();
       if (facingMode === "user") {
-        ctx.translate(vw, 0);
+        ctx.translate(outW, 0);
         ctx.scale(-1, 1);
       }
-      ctx.drawImage(hiddenVideoEl, 0, 0, vw, vh);
+      ctx.drawImage(hiddenVideoEl, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, outW, outH);
       ctx.restore();
 
       const settings = window.WDHWatermark.getSettings();
@@ -1584,7 +1754,7 @@
       const customPerson = getPersonInputValue();
       const user = window.WDHSync.getUser();
       const activePersonName = customPerson || (user ? (user.displayName || user.email || "") : "") || "Petugas";
-      window.WDHWatermark.draw(ctx, vw, vh, {
+      window.WDHWatermark.draw(ctx, outW, outH, {
         template: LOCKED_TEMPLATE,
         panelAlpha: settings.panelAlpha,
         cardScale: settings.cardScale,
@@ -1608,7 +1778,7 @@
     drawLoop();
   }
 
-  function stopCameraStream() {
+  function stopCameraStream(preserveOrient = false) {
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -1635,8 +1805,19 @@
     el.btnRecordToggle.hidden = true;
     if (el.btnVideoFlash) el.btnVideoFlash.hidden = true;
     el.btnSwitchFacing.hidden = true;
+    if (el.btnVideoOrient) {
+      el.btnVideoOrient.disabled = false;
+      if (!preserveOrient) el.btnVideoOrient.hidden = true;
+    }
     el.btnStopCam.hidden = true;
     el.btnStartCam.hidden = false;
+    if (!preserveOrient) {
+      videoOrientMode = "auto";
+      lastOrientBtnState = "";
+      lastVideoCanvasW = 0;
+      lastVideoCanvasH = 0;
+      exitVideoFullscreenAndUnlock();
+    }
     if (!lastVideo) {
       el.videoLiveCanvas.hidden = true;
       el.videoPlaceholder.hidden = false;
@@ -1693,6 +1874,7 @@
       clearInterval(recTimerInterval);
       el.recBadge.hidden = true;
       el.btnRecordToggle.textContent = "● Mulai Rekam";
+      if (el.btnVideoOrient) el.btnVideoOrient.disabled = false;
 
       const actualMime = (mediaRecorder && mediaRecorder.mimeType) || mimeType || "video/webm";
       const ext = actualMime.includes("mp4") ? "mp4" : "webm";
@@ -1770,6 +1952,7 @@
     el.recBadge.hidden = false;
     el.recTimer.textContent = "00:00";
     el.btnRecordToggle.textContent = "■ Hentikan Rekam";
+    if (el.btnVideoOrient) el.btnVideoOrient.disabled = true;
     recTimerInterval = setInterval(() => {
       const sec = Math.floor((Date.now() - recStartMs) / 1000);
       const m = String(Math.floor(sec / 60)).padStart(2, "0");
@@ -2553,6 +2736,10 @@
       else if (!el.settingsModal.hidden) closeSettings(true);
       else if (!el.photoLightboxModal.hidden) closeLightbox();
       else if (isRecentSelectMode) exitRecentSelectMode();
+      else if (videoOrientMode === "landscape" && mediaStream) {
+        if (isRecording) toast("Hentikan rekaman dulu sebelum keluar dari mode Landscape.", 2400);
+        else setVideoOrientationMode("portrait");
+      }
       else if (currentTab !== "photo") {
         switchTab("photo");
         if (isRecording) toast("Rekaman masih berjalan di tab Rekam Video.");
@@ -2564,7 +2751,23 @@
     el.btnRecordToggle.addEventListener("click", () => toggleRecording());
     el.btnSwitchFacing.addEventListener("click", () => {
       facingMode = facingMode === "environment" ? "user" : "environment";
-      startCameraStream();
+      startCameraStream(true);
+    });
+    if (el.btnVideoOrient) {
+      el.btnVideoOrient.addEventListener("click", () => {
+        if (isRecording || !mediaStream) return;
+        const isCurrentlyLandscape = lastVideoCanvasW > lastVideoCanvasH || videoOrientMode === "landscape";
+        setVideoOrientationMode(isCurrentlyLandscape ? "portrait" : "landscape");
+      });
+    }
+    document.addEventListener("fullscreenchange", () => {
+      if (!document.fullscreenElement && videoEnteredFullscreen && !isProgrammaticFsExit) {
+        videoEnteredFullscreen = false;
+        if (!isRecording && videoOrientMode === "landscape" && mediaStream) {
+          setVideoOrientationMode("portrait", true);
+          toast("Kembali ke mode Potret.", 1800);
+        }
+      }
     });
     el.btnStopCam.addEventListener("click", () => stopCameraStream());
     el.btnCopyVideoCode.addEventListener("click", async () => {
@@ -2772,6 +2975,14 @@
       exitRecentSelectMode();
       return;
     }
+    if (videoOrientMode === "landscape" && mediaStream) {
+      if (isRecording) {
+        toast("Hentikan rekaman dulu sebelum keluar dari mode Landscape.", 2400);
+        return;
+      }
+      setVideoOrientationMode("portrait");
+      return;
+    }
     if (currentTab !== "photo") {
       switchTab("photo");
       if (isRecording) toast("Rekaman masih berjalan di tab Rekam Video.");
@@ -2819,7 +3030,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261228-2-r6").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261228-2-r7").catch(() => {});
     });
   }
 
@@ -2835,9 +3046,9 @@
   registerSw();
 })();
 
-/* === V2-r6 (build 20261228-2-r6): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r7 (build 20261228-2-r7): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261228-2-r6";
+  const BUILD_TAG = "20261228-2-r7";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   // Offscreen cache metadata & 1-second aligned tick hook (berhenti saat tab tersembunyi)

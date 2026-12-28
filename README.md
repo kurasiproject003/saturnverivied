@@ -2,15 +2,15 @@
 
 Aplikasi web PWA mandiri untuk mengambil foto (via kamera bawaan HP) dan merekam video live ber-watermark **Saturn Verified** secara **100% offline**, menyimpan hasil lokal di perangkat tanpa popup unduhan otomatis, membagikan cepat foto/video ke **WhatsApp**, serta menyinkronkan **kode asli `WDH-...`** beserta hash `SHA-256` ke Firebase Firestore (`monitoring-db057` / koleksi `photo_verifications`) saat perangkat online.
 
-* **Versi aktif:** `V2 r6` (`20261228-2-r6`)
-* **Cache Service Worker:** `watermark-saturnverfied-v2-20261228-r6`
+* **Versi aktif:** `V2 r7` (`20261228-2-r7`)
+* **Cache Service Worker:** `watermark-saturnverfied-v2-20261228-r7`
 * **Penyimpanan Google Drive:** **Tidak digunakan** (`hasDriveBackup: false`, `driveUrl: ""`).
 * **Database Offline Lokal:** `IndexedDB` (`wdh_saturn_offline_db_v1`, versi `2`) — terpisah dari `monitoring-cs-inkes`.
-* **Versi Sinkronisasi (`sync.js`):** `V2-r6` (skema Firestore `photo_verifications` dan `firestore.rules` tetap identik dengan `V1-r9`).
+* **Versi Sinkronisasi (`sync.js`):** `V2-r6` tidak diubah pada rilis `V2 r7` (skema Firestore `photo_verifications` dan `firestore.rules` tetap identik dengan `V1-r9`).
 
 ---
 
-## Fitur Utama (`V2 r6`)
+## Fitur Utama (`V2 r7`)
 
 ### 1. Mode Foto (Kamera Bawaan HP)
 * Tombol **`Aktifkan Kamera`** di tab **Foto** langsung membuka **kamera bawaan HP** (`<input type="file" accept="image/*" capture="environment">`) — tidak lagi mengaktifkan pratinjau kamera live WebRTC maupun *auto-start* kamera di tab Foto.
@@ -27,7 +27,8 @@ Aplikasi web PWA mandiri untuk mengambil foto (via kamera bawaan HP) dan merekam
 ### 3. Mode Rekam Video (Kamera Live WebRTC)
 * Tetap memakai pratinjau kamera live WebRTC + `MediaRecorder` dan `<canvas>` overlay waktu nyata (`HH:mm:ss WIB`).
 * Dilengkapi kontrol **Flash / Torch** (`#btnVideoFlash`) terintegrasi langsung ke `mediaStream` (otomatis mengecek dukungan perangkat, mati saat kamera ditutup/dibalik, serta menampilkan notifikasi bila kamera depan atau perangkat tidak mendukung torch).
-* Mendukung balik kamera depan/belakang, deteksi orientasi/auto-rotation (`orientation: "any"` di `manifest.json`), output utama `.mp4` (fallback `.webm`), tombol **Salin Kode**, **Share WA**, **↓ Simpan Video** manual, dan **Rekam Ulang**.
+* **Tombol Orientasi `Landscape` / `Potret` (Pendekatan Gabungan):** Saat kamera video aktif, tersedia tombol **`Landscape` / `Potret`** (`#btnVideoOrient`) sejajar dengan Flash, Balik Kamera, dan Tutup Kamera. Memilih **Landscape** mengaktifkan tampilan layar penuh (`document.documentElement.requestFullscreen()` + dock kontrol kanan di landscape / bawah di fallback potret) dan mencoba `screen.orientation.lock("landscape")`; bila browser menolak kunci orientasi, otomatis memakai *fallback* kanvas **`1280×720`** (*exact center-crop* tanpa distorsi). Tombol otomatis dikunci (`disabled`) selama rekaman berjalan agar resolusi `captureStream(30)` tetap stabil, dan orientasi dilepas otomatis saat rekaman selesai atau kamera ditutup.
+* Mendukung balik kamera depan/belakang (mempertahankan mode Landscape/Potret aktif), deteksi orientasi/auto-rotation (`orientation: "any"` di `manifest.json`), output utama `.mp4` (fallback `.webm`), tombol **Salin Kode**, **Share WA**, **↓ Simpan Video** manual, dan **Rekam Ulang**.
 
 ### 4. Watermark & Pengaturan Aman
 * **Template Terkunci:** Menggunakan template tunggal **`Armor Polos`** (`armor_clean`) agar tampilan seragam dan aman.
@@ -64,16 +65,16 @@ Seluruh file diletakkan langsung di **root** repositori (tanpa subfolder):
 2. **`firebase-config.js` sudah terisi** konfigurasi proyek `monitoring-db057` (`apiKey` sudah ada) — tidak perlu ditimpa kecuali kunci proyek diganti.
 3. Unggah seluruh berkas rilis (atau berkas pembaruan dari paket update) ke **root** branch `main`, timpa berkas lama dengan nama yang sama, dan pastikan tidak ada berkas duplikat berakhiran `(1)`, `_2`, `_baru`, atau `-copy`.
 4. Aktifkan **GitHub Pages** dari branch `main`, folder `/ (root)`.
-5. Setelah *deploy*, buka aplikasi minimal 1 kali saat **online** (atau gunakan **⚙ Atur → Reset Cache & Muat Ulang** bila HP masih memuat versi lama) agar Service Worker memperbarui cache ke `watermark-saturnverfied-v2-20261228-r6`.
+5. Setelah *deploy*, buka aplikasi minimal 1 kali saat **online** (atau gunakan **⚙ Atur → Reset Cache & Muat Ulang** bila HP masih memuat versi lama) agar Service Worker memperbarui cache ke `watermark-saturnverfied-v2-20261228-r7`.
 
 ---
 
-## Checklist Uji Singkat `V2 r6` di HP
+## Checklist Uji Singkat `V2 r7` di HP
 
 1. Buka tab **Foto**: pastikan hanya ada satu tombol kuning **`Aktifkan Kamera`**, dan mengetuknya langsung membuka **kamera bawaan HP** (tidak membuka kamera live WebRTC dan tidak *auto-start* saat aplikasi dibuka).
 2. Ambil 1 foto: watermark Saturn Verified terpasang, *overlay guard* muncul 1,0 detik, foto masuk ke **Foto Terbaru Diambil** tanpa popup unduhan otomatis.
 3. Tekan lama foto di **Foto Terbaru Diambil** untuk masuk mode pilih banyak: pastikan tombol **`Share WA (n)`** tampil identik dengan **`Share WA`** di header (ikon WhatsApp inline + teks hijau polos `#25d366` tanpa kotak), dan angka `(n)` berubah mengikuti jumlah foto yang dipilih tanpa menghilangkan ikon.
-4. Uji **Lightbox** (Perbesar, ↓ Unduh, Share WA, Hapus) serta tab **Rekam Video** (kamera live WebRTC, Flash/Torch, balik kamera, dan rekam singkat).
+4. Uji **Lightbox** (Perbesar, ↓ Unduh, Share WA, Hapus) serta tab **Rekam Video** (kamera live WebRTC, Flash/Torch, tombol **`Landscape` / `Potret`**, balik kamera saat Landscape, kunci tombol saat `● Mulai Rekam`, dan putar ulang hasil `1280×720` setelah berhenti).
 5. Uji mode offline singkat (Mode Pesawat) lalu online kembali untuk memastikan antrean kode `WDH-...` tersinkron ke server.
 
 ---
@@ -83,4 +84,5 @@ Seluruh file diletakkan langsung di **root** repositori (tanpa subfolder):
 * Browser seluler tidak mengizinkan penulisan diam-diam ke folder kamera `DCIM`. File yang diunduh manual (**↓ Unduh** di Lightbox atau **↓ Simpan Video**) masuk ke folder **Downloads** (Android langsung terbaca di Galeri; iOS masuk ke *Files*).
 * Pengiriman file langsung ke WhatsApp memakai Web Share API (`navigator.share({ files })`). Bila browser belum mendukung kirim file/banyak file sekaligus, aplikasi otomatis mengunduh file agar bisa dilampirkan manual di WhatsApp.
 * Fitur **Flash / Torch** di tab **Rekam Video** bergantung pada dukungan kamera belakang dan browser perangkat.
+* Kunci orientasi layar (`screen.orientation.lock("landscape")`) tidak didukung oleh semua browser (mis. iOS Safari atau sebagian WebView); pada kondisi tersebut aplikasi otomatis memakai mode layar penuh CSS + *fallback* kanvas **`1280×720`** (*center-crop*).
 * Selama HP masih offline atau sinkronisasi belum selesai, kode asli belum muncul saat dicek di `cek.html`; cek status sebenarnya di tab **Riwayat**.

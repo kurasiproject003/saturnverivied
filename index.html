@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261228-2-r6" />
+  <link rel="stylesheet" href="./style.css?v=20261228-2-r7" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="Saturn Verified" />
       <div>
         <h1 class="brand-title">Saturn Verified Offline</h1>
-        <span class="brand-sub">V2 r6 • Kamera HP &amp; Share WA</span>
+        <span class="brand-sub">V2 r7 • Kamera HP &amp; Video Landscape</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -236,7 +236,7 @@
 
     <!-- VIEW: VIDEO -->
     <section id="viewVideo" hidden aria-label="Mode Rekam Video">
-      <div class="stage-card">
+      <div class="stage-card" id="videoStageCard">
         <span class="rec-badge" id="recBadge" hidden>● REC <span id="recTimer">00:00</span></span>
         <div class="stage-placeholder" id="videoPlaceholder">
           <strong>Kamera Video Live Watermark</strong>
@@ -246,7 +246,7 @@
         <video id="videoPlayback" controls playsinline hidden></video>
       </div>
 
-      <div class="action-row" style="margin-top: 14px;">
+      <div class="action-row" id="videoActionRow" style="margin-top: 14px;">
         <button type="button" class="btn-primary" id="btnStartCam">Aktifkan Kamera</button>
         <button type="button" class="btn-primary is-record" id="btnRecordToggle" hidden>● Mulai Rekam</button>
         <button type="button" class="btn-bare is-cyan btn-video-flash" id="btnVideoFlash" aria-label="Nyalakan Flash" title="Flash / Torch Kamera" aria-pressed="false" hidden>
@@ -254,6 +254,13 @@
           <span>Flash</span>
         </button>
         <button type="button" class="btn-bare is-cyan" id="btnSwitchFacing" hidden>↻ Balik Kamera</button>
+        <button type="button" class="btn-bare is-cyan btn-video-orient" id="btnVideoOrient" aria-label="Ubah video ke mode Landscape" title="Ubah ke mode Landscape" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">
+            <g class="orient-icon-land"><rect x="2.5" y="6" width="19" height="12" rx="2.2"/><circle cx="18" cy="12" r="0.8" fill="currentColor" stroke="none"/></g>
+            <g class="orient-icon-port"><rect x="6" y="2.5" width="12" height="19" rx="2.2"/><circle cx="12" cy="18" r="0.8" fill="currentColor" stroke="none"/></g>
+          </svg>
+          <span>Landscape</span>
+        </button>
         <button type="button" class="btn-bare" id="btnStopCam" hidden>Tutup Kamera</button>
       </div>
 
@@ -413,10 +420,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261228-2-r6"></script>
-  <script src="./offline-db.js?v=20261228-2-r6"></script>
-  <script src="./watermark.js?v=20261228-2-r6"></script>
-  <script src="./sync.js?v=20261228-2-r6"></script>
-  <script src="./app.js?v=20261228-2-r6"></script>
+  <script src="./firebase-config.js?v=20261228-2-r7"></script>
+  <script src="./offline-db.js?v=20261228-2-r7"></script>
+  <script src="./watermark.js?v=20261228-2-r7"></script>
+  <script src="./sync.js?v=20261228-2-r7"></script>
+  <script src="./app.js?v=20261228-2-r7"></script>
 </body>
 </html>

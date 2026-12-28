@@ -1,5 +1,27 @@
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
+## V2 r7 — 2026-12-28 (Build: 20261228-2-r7)
+**Status:** Penambahan tombol **`Landscape` / `Potret`** di tab **Rekam Video** (pendekatan gabungan: layar penuh + kunci orientasi OS + *fallback* kanvas `1280×720`), terkunci otomatis selama perekaman
+**CACHE_NAME:** `watermark-saturnverfied-v2-20261228-r7`
+
+### Ditambahkan & Diubah
+* **`index.html`:**
+  * Menambahkan `id="videoStageCard"` dan `id="videoActionRow"` pada area pratinjau & baris aksi tab **Rekam Video** agar mode layar penuh bisa ditargetkan presisi tanpa mengubah elemen lain.
+  * Menambahkan tombol borderless **`Landscape` / `Potret`** (`#btnVideoOrient`, `.btn-bare.is-cyan.btn-video-orient`) sejajar dengan `Flash`, `↻ Balik Kamera`, dan `Tutup Kamera` (ikon SVG ganda `.orient-icon-land` / `.orient-icon-port`).
+  * Memperbarui subtitle header menjadi `V2 r7 • Kamera HP & Video Landscape` dan menaikkan seluruh query cache-bust ke `?v=20261228-2-r7`.
+* **`style.css`:**
+  * Menambahkan gaya `.btn-video-orient` (warna kuning emas `#facc15` saat mode Landscape aktif serta pergantian ikon lanskap/potret berbasis `aria-pressed`).
+  * Menambahkan tata letak layar penuh `body.is-video-landscape-fs`, `#videoStageCard.is-video-fullscreen`, dan `#videoActionRow.is-video-fs-dock` (dock vertikal kanan `118px` di viewport landscape tanpa menutupi watermark, atau dock bawah di *fallback* viewport potret).
+* **`app.js`:**
+  * Menambahkan `computeExactCoverCrop()` (rasio 1:1 tanpa distorsi) dan `computeVideoTargetSize()` (`1280×720` pada Landscape, `720×1280` atau native pada Potret, native pada `auto`).
+  * Menambahkan `setVideoOrientationMode()`, `syncVideoFullscreenUI()`, `syncVideoOrientButtonUI()`, dan `exitVideoFullscreenAndUnlock()`: mencoba `document.documentElement.requestFullscreen()` + `screen.orientation.lock("landscape")` lalu otomatis memakai *fallback* kanvas `1280×720` bila browser menolak.
+  * Mengunci `#btnVideoOrient.disabled = true` selama `isRecording` berjalan dan melepaskannya saat rekaman selesai (`mediaRecorder.onstop`), kamera ditutup (`stopCameraStream`), atau berpindah tab (saat tidak merekam).
+  * Mempertahankan mode orientasi saat balik kamera (`startCameraStream(true)`) serta mendukung tombol Back / `Escape` dan event `fullscreenchange`.
+  * Menaikkan registrasi Service Worker ke `./sw.js?v=20261228-2-r7` dan `BUILD_TAG` ke `20261228-2-r7`.
+* **`sw.js`:** Menaikkan `CACHE_NAME` menjadi `watermark-saturnverfied-v2-20261228-r7` dan seluruh query `CORE_ASSETS` menjadi `?v=20261228-2-r7`.
+* **`README.md`:** Diselaraskan ke `V2 r7` (`20261228-2-r7`), termasuk alur tombol `Landscape` / `Potret` dan catatan kompatibilitas browser.
+* **Tidak diubah (identik *byte-for-byte* dengan `v2-r6.zip`):** `sync.js` (`V2-r6`, skema Firestore `photo_verifications` & `firestore.rules` aman), `watermark.js`, `offline-db.js`, `firebase-config.js`, `manifest.json`, aset ikon/logo/font, dan `PANDUAN_INTEGRASI_WEB_UTAMA.md`.
+
 ## V2 r6 — 2026-12-28 (Build: 20261228-2-r6)
 **Status:** Tombol `Aktifkan Kamera` mode Foto dialihkan ke Kamera HP bawaan, dan tampilan tombol `Share WA (n)` multifoto disamakan dengan `Share WA` header Foto Terbaru
 **CACHE_NAME:** `watermark-saturnverfied-v2-20261228-r6`
