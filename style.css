@@ -1,4 +1,4 @@
-/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r5) */
+/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r6) */
 :root {
   --bg-deep: #04161a;
   --bg-surface: #072227;
@@ -827,11 +827,6 @@ body {
   padding: 4px 2px;
 }
 
-.recent-share-btn {
-  padding: 6px 12px;
-  font-size: 0.78rem;
-}
-
 .recent-hint {
   margin: -2px 0 0;
   font-size: 0.72rem;
@@ -1483,6 +1478,11 @@ body.is-photo-cam-active .toast {
 
 .btn-wa-text:active {
   opacity: 0.72;
+}
+
+.btn-wa-text:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .btn-wa-text .wa-icon {

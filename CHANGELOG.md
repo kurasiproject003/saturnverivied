@@ -1,5 +1,27 @@
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
+## V2 r6 — 2026-12-28 (Build: 20261228-2-r6)
+**Status:** Tombol `Aktifkan Kamera` mode Foto dialihkan ke Kamera HP bawaan, dan tampilan tombol `Share WA (n)` multifoto disamakan dengan `Share WA` header Foto Terbaru
+**CACHE_NAME:** `watermark-saturnverfied-v2-20261228-r6`
+
+### Diperbaiki & Diubah
+* **`index.html`:**
+  * Menghapus tombol `#btnStartPhotoCam` pada `#photoMainActions` dan mempromosikan tombol `#btnTakePhoto` (pemicu `#nativeCameraInput` / Kamera HP bawaan) menjadi tombol utama `.btn-primary` dengan label **`Aktifkan Kamera`**.
+  * Memperbarui teks placeholder kartu mode Foto agar sesuai alur **Kamera HP** bawaan serta memperbarui subtitle header menjadi `V2 r6 • Kamera HP & Share WA`.
+  * Mengubah tombol **`Share WA (n)`** multifoto (`#btnRecentShareWa`) agar memakai kelas `.btn-wa-text` dan ikon SVG WhatsApp inline yang identik dengan `#btnSharePhotoWa` di header Foto Terbaru (label dibungkus `<span>`).
+  * Menaikkan seluruh query cache-bust aset menjadi `?v=20261228-2-r6`.
+* **`style.css`:**
+  * Menghapus aturan `.recent-share-btn` yang sebelumnya menimpa padding dan ukuran font tombol `#btnRecentShareWa`.
+  * Menambahkan aturan `.btn-wa-text:disabled` (`opacity: 0.45; cursor: not-allowed;`) agar status nonaktif tombol `Share WA (n)` saat belum ada foto terpilih tetap jelas.
+* **`app.js`:**
+  * Menghapus referensi & event listener `#btnStartPhotoCam` serta melepas pemanggilan `tryAutoStartPhotoCamera()` saat boot agar tab **Foto** tidak otomatis membuka kamera live WebRTC (tab **Rekam Video** tetap memakai kamera live WebRTC + kontrol Flash/Torch).
+  * Memperbarui `syncRecentSelectUI()` agar hanya memperbarui teks `<span>` di dalam `#btnRecentShareWa` (`Share WA (n)` saat `n > 0`, `Share WA` saat `0`) sehingga ikon SVG WhatsApp tetap utuh.
+  * Menambahkan guard `if (el.btnSnapPhoto)` pada penulisan status `disabled`/listener serta memperbarui komentar lama progress bar `1,5 detik` → `1,0 detik`.
+  * Menaikkan registrasi Service Worker ke `./sw.js?v=20261228-2-r6` dan `BUILD_TAG` ke `20261228-2-r6`.
+* **`sw.js`:** Menaikkan `CACHE_NAME` menjadi `watermark-saturnverfied-v2-20261228-r6` dan seluruh query `CORE_ASSETS` menjadi `?v=20261228-2-r6`.
+* **`README.md`:** Diperbarui menyeluruh agar sinkron dengan fitur, struktur file root, nama repo, dan alur kerja `V2 r6`.
+* **`sync.js`:** Menyelaraskan header dan `APP_VERSION` menjadi `V2-r6` (`20261228-2-r6`); skema koleksi Firestore `photo_verifications` dan `firestore.rules` tetap identik dengan `V1-r9`.
+
 ## V2 r5 — 2026-12-27 (Build: 20261227-2-r5)
 **Status:** Perbaikan penempatan & fungsi tombol Flash/Torch, perbaikan auto-rotation HUD & layout landscape, serta perbaikan tab mode sticky
 **CACHE_NAME:** `watermark-saturnverfied-v2-20261227-r5`

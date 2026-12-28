@@ -1,5 +1,13 @@
 /**
- * app.js — Pengendali utama Saturn Verified Offline (V2-r5)
+ * app.js — Pengendali utama Saturn Verified Offline (V2-r6)
+ * Pembaruan V2-r6 (build 20261228-2-r6):
+ * - Tombol "Aktifkan Kamera" di tab Foto kini langsung memicu Kamera HP bawaan
+ *   (#nativeCameraInput via #btnTakePhoto); pemicu & auto-start kamera live WebRTC
+ *   khusus tab Foto dilepas (tab Rekam Video tetap memakai kamera live + Flash).
+ * - Tombol Share WA multifoto (#btnRecentShareWa) disamakan persis dengan tombol
+ *   Share WA header Foto Terbaru (.btn-wa-text + ikon SVG WhatsApp inline) dan
+ *   pembaruan teks hanya mengubah <span> agar format "Share WA (n)" mempertahankan ikon.
+ * - Sinkronisasi SW & BUILD_TAG ke 20261228-2-r6.
  * Pembaruan V2-r5 (build 20261227-2-r5):
  * - Pindah tombol Flash/Torch (#btnToggleFlash) ke bar atas kiri HUD kamera live
  *   (di sebelah kanan tombol tutup ✕) agar selalu terlihat & bisa diketuk saat kamera
@@ -254,7 +262,6 @@
     photoOverlayCode: $("photoOverlayCode"),
     photoOverlayHint: $("photoOverlayHint"),
     photoOverlayFill: $("photoOverlayFill"),
-    btnStartPhotoCam: $("btnStartPhotoCam"),
     btnSnapPhoto: $("btnSnapPhoto"),
     btnSharePhotoWa: $("btnSharePhotoWa"),
     btnSwitchPhotoFacing: $("btnSwitchPhotoFacing"),
@@ -1017,7 +1024,7 @@
       ? "Menyimpan lokal…"
       : (savedToDb ? "Tersimpan lokal" : "Tersimpan sementara (memori)");
 
-    // Restart progress bar 1,5 detik
+    // Restart progress bar 1,0 detik
     el.photoOverlayFill.classList.remove("is-running");
     void el.photoOverlayFill.offsetWidth;
     el.photoOverlayFill.classList.add("is-running");
@@ -1087,7 +1094,7 @@
     }
     isCapturingPhoto = false;
     photoLoopPaused = false;
-    el.btnSnapPhoto.disabled = false;
+    if (el.btnSnapPhoto) el.btnSnapPhoto.disabled = false;
     el.btnTakePhoto.disabled = false;
     if (photoHiddenVideoEl && photoMediaStream) {
       schedulePhotoLoop();
@@ -1150,7 +1157,7 @@
       toast("Gagal membuat file gambar JPEG.");
       isCapturingPhoto = false;
       photoLoopPaused = false;
-      el.btnSnapPhoto.disabled = false;
+      if (el.btnSnapPhoto) el.btnSnapPhoto.disabled = false;
       el.btnTakePhoto.disabled = false;
       if (photoHiddenVideoEl && photoMediaStream) schedulePhotoLoop();
       return;
@@ -1314,7 +1321,7 @@
     el.photoPlaceholder.hidden = true;
     el.photoPreviewCanvas.hidden = true;
     el.photoLiveCanvas.hidden = false;
-    el.btnSnapPhoto.disabled = false;
+    if (el.btnSnapPhoto) el.btnSnapPhoto.disabled = false;
     syncTorchAvailabilityForTrack(getLiveVideoTrackFromStream(photoMediaStream), photoFacingMode);
     setPhotoCamFullscreen(true);
     schedulePhotoLoop();
@@ -1358,7 +1365,7 @@
       cancelAnimationFrame(photoRafId);
       photoRafId = null;
     }
-    el.btnSnapPhoto.disabled = true;
+    if (el.btnSnapPhoto) el.btnSnapPhoto.disabled = true;
     el.btnTakePhoto.disabled = true;
 
     // Umpan balik instan (kilat + getar langsung saat tombol disentuh)
@@ -1399,7 +1406,7 @@
     } catch (err) {
       isCapturingPhoto = false;
       photoLoopPaused = false;
-      el.btnSnapPhoto.disabled = false;
+      if (el.btnSnapPhoto) el.btnSnapPhoto.disabled = false;
       el.btnTakePhoto.disabled = false;
       if (photoHiddenVideoEl && photoMediaStream) schedulePhotoLoop();
       toast("Gagal menjepret foto: " + (err.message || err));
@@ -1424,7 +1431,7 @@
     if (photoMediaStream) stopPhotoCameraStream(true, false);
     isCapturingPhoto = true;
     el.btnTakePhoto.disabled = true;
-    el.btnSnapPhoto.disabled = true;
+    if (el.btnSnapPhoto) el.btnSnapPhoto.disabled = true;
 
     try {
       await window.WDHWatermark.ensureCustomTopLogoLoaded();
@@ -1475,7 +1482,7 @@
     } catch (err) {
       isCapturingPhoto = false;
       el.btnTakePhoto.disabled = false;
-      el.btnSnapPhoto.disabled = false;
+      if (el.btnSnapPhoto) el.btnSnapPhoto.disabled = false;
       toast("Gagal memproses foto: " + (err.message || err));
     }
   }
@@ -1922,7 +1929,10 @@
     el.recentPhotosGrid.classList.toggle("is-selecting", isRecentSelectMode);
     el.recentSelectCount.textContent = `${count} dipilih`;
     el.btnRecentShareWa.disabled = count === 0;
-    el.btnRecentShareWa.textContent = count > 0 ? `Share WA (${count})` : "Share WA";
+    const recentShareLabel = el.btnRecentShareWa.querySelector("span");
+    const shareWaLabel = count > 0 ? `Share WA (${count})` : "Share WA";
+    if (recentShareLabel) recentShareLabel.textContent = shareWaLabel;
+    else el.btnRecentShareWa.textContent = shareWaLabel;
     el.btnRecentDeleteSelected.disabled = count === 0;
     el.btnRecentSelectAll.textContent = "Pilih Semua";
     el.btnRecentSelectAll.disabled = total === 0 || count === total;
@@ -2445,9 +2455,8 @@
       });
     }
 
-    // Foto: Kamera Live WebRTC (Utama) + Overlay Guard + Fallback Kamera HP
-    el.btnStartPhotoCam.addEventListener("click", () => startPhotoCameraStream(false, false));
-    el.btnSnapPhoto.addEventListener("click", () => captureLivePhoto());
+    // Foto: Kamera HP bawaan (tombol "Aktifkan Kamera") + Overlay Guard 1,0 detik
+    if (el.btnSnapPhoto) el.btnSnapPhoto.addEventListener("click", () => captureLivePhoto());
     el.btnSwitchPhotoFacing.addEventListener("click", () => {
       if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
       photoFacingMode = photoFacingMode === "environment" ? "user" : "environment";
@@ -2810,7 +2819,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261227-2-r5").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261228-2-r6").catch(() => {});
     });
   }
 
@@ -2823,13 +2832,12 @@
   window.WDHSync.startAutoSync();
   refreshRecentPhotos();
   refreshStatusAndHistory();
-  tryAutoStartPhotoCamera();
   registerSw();
 })();
 
-/* === V2-r5 (build 20261227-2-r5): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r6 (build 20261228-2-r6): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261227-2-r5";
+  const BUILD_TAG = "20261228-2-r6";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   // Offscreen cache metadata & 1-second aligned tick hook (berhenti saat tab tersembunyi)

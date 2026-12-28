@@ -1,57 +1,86 @@
 # Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
-Aplikasi web PWA mandiri untuk mengambil foto dan merekam video ber-watermark **Saturn Verified** secara **100% offline**, menyimpan langsung ke folder *Downloads* / Galeri HP, membagikan cepat ke **WhatsApp**, serta mencatat otomatis **kode asli `WDH-...`** ke Firebase Firestore (`monitoring-db057` / koleksi `photo_verifications`) begitu perangkat kembali terkoneksi jaringan.
+Aplikasi web PWA mandiri untuk mengambil foto (via kamera bawaan HP) dan merekam video live ber-watermark **Saturn Verified** secara **100% offline**, menyimpan hasil lokal di perangkat tanpa popup unduhan otomatis, membagikan cepat foto/video ke **WhatsApp**, serta menyinkronkan **kode asli `WDH-...`** beserta hash `SHA-256` ke Firebase Firestore (`monitoring-db057` / koleksi `photo_verifications`) saat perangkat online.
 
-* **Versi aktif:** `V1 r5` (`20261226-1-r5`)
-* **Cache Service Worker:** `watermark-saturnverfied-v1-20261226-r4`
-* **Penyimpanan Google Drive:** **Tidak digunakan** (tanpa Google Apps Script / tanpa unggah Drive).
-* **Database Antrean Offline:** `IndexedDB` (`wdh_saturn_offline_db_v1`) — terpisah dari repo utama `monitoring-cs-inkes`.
-
----
-
-## Cara Deploy ke Repo Baru GitHub Pages
-
-1. Repositori saat ini berjalan di GitHub Pages akun `kurasiproject003` (mis. `kurasiproject003/saturnverivied` — semua path menggunakan `./` relatif sehingga tetap berjalan normal tanpa perlu ganti nama repo) agar berada pada *origin* yang sama (`https://kurasiproject003.github.io/`) pada akun GitHub yang sama dengan `monitoring-cs-inkes` (`kurasiproject003`) agar keduanya berjalan pada *origin* yang sama (`https://kurasiproject003.github.io/`). Keuntungan *same-origin*: sesi login Firebase dan pengaturan watermark `localStorage` (`wdh_wm_*`) langsung berbagi otomatis.
-2. Unggah seluruh berkas di root `V1-r5.zip` (kecuali folder `docs-integrasi/`) ke root repositori, timpa file lama bila ada, dan pertahankan ketiga file font `.woff2` yang sudah ada di repo. Pastikan tidak ada file duplikat berakhiran `(1)`, `_baru`, `-copy`, `_2`, atau awalan tanda kurung.
-3. Aktifkan **GitHub Pages** dari branch `main` folder `/ (root)`.
+* **Versi aktif:** `V2 r6` (`20261228-2-r6`)
+* **Cache Service Worker:** `watermark-saturnverfied-v2-20261228-r6`
+* **Penyimpanan Google Drive:** **Tidak digunakan** (`hasDriveBackup: false`, `driveUrl: ""`).
+* **Database Offline Lokal:** `IndexedDB` (`wdh_saturn_offline_db_v1`, versi `2`) — terpisah dari `monitoring-cs-inkes`.
+* **Versi Sinkronisasi (`sync.js`):** `V2-r6` (skema Firestore `photo_verifications` dan `firestore.rules` tetap identik dengan `V1-r9`).
 
 ---
 
-## Daftar File dari `monitoring-cs-inkes` yang Disarankan Disalin ke Root
+## Fitur Utama (`V2 r6`)
 
-Paket ini sudah **langsung jalan** secara mandiri (lengkap dengan ikon PWA dan fallback vektor `drawSaturnBadge()`). Agar 100% identik dengan aset visual `V68 r4` **dan** fitur sinkronisasi kode asli langsung aktif, salin berkas berikut dari root repo `monitoring-cs-inkes`:
+### 1. Mode Foto (Kamera Bawaan HP)
+* Tombol **`Aktifkan Kamera`** di tab **Foto** langsung membuka **kamera bawaan HP** (`<input type="file" accept="image/*" capture="environment">`) — tidak lagi mengaktifkan pratinjau kamera live WebRTC maupun *auto-start* kamera di tab Foto.
+* Foto otomatis dipasangi watermark **Saturn Verified** (template tunggal **`Armor Polos`** / `armor_clean`), disusul *overlay guard* **1,0 detik** (*tap-to-dismiss* aktif setelah `300ms`).
+* Resolusi hasil foto dibatasi sisi panjang hingga **`2560px`** (JPEG kualitas **`0.90`**) tanpa popup unduhan otomatis browser.
+* Hasil foto langsung tersimpan di strip/grid **Foto Terbaru Diambil** (`recent_photos` di `IndexedDB`, kapasitas maks **20 foto** dengan *fallback* memori sesi bila IndexedDB terbatas).
 
-| File | Status di Paket Ini | Keterangan |
+### 2. Foto Terbaru, Multiselect, Lightbox & Share WA
+* **Tombol `Share WA` Header & Multifoto Identik:** Baik tombol **`Share WA`** di kanan header **Foto Terbaru Diambil** maupun tombol **`Share WA (n)`** saat mode pilih banyak menggunakan tampilan teks hijau polos (`#25d366`) tanpa kotak pembungkus dengan ikon SVG WhatsApp inline.
+* **Tekan Lama (Multiselect):** Tekan lama pada thumbnail foto untuk memilih banyak foto, menghapus masal, atau mengirim banyak file sekaligus ke WhatsApp via Web Share API (`navigator.share({ files })`).
+* **Lightbox Pratinjau:** Ketuk foto untuk membuka modal pratinjau lengkap dengan tombol **Perbesar / Perkecil** (hingga 320%), **↓ Unduh** manual ke folder *Downloads*, **Share WA**, dan **Hapus Foto** (dengan konfirmasi — log kode verifikasi di server tetap aman).
+* **Input Metadata Cepat:** Kolom **Nama Personil / Petugas** (`wdh_wm_custom_person_v1`), dropdown **Area / Lokasi** (`Basement 1`, `Basement 2`, `Lt. 1`–`Lt. 8`, `Rooftop`, `All Area`, atau input manual), serta dropdown **Keterangan (Opsional)** (`Cek Rutin`, atau input manual; tersimpan terpisah di `wdh_saturn_last_note_v1`).
+
+### 3. Mode Rekam Video (Kamera Live WebRTC)
+* Tetap memakai pratinjau kamera live WebRTC + `MediaRecorder` dan `<canvas>` overlay waktu nyata (`HH:mm:ss WIB`).
+* Dilengkapi kontrol **Flash / Torch** (`#btnVideoFlash`) terintegrasi langsung ke `mediaStream` (otomatis mengecek dukungan perangkat, mati saat kamera ditutup/dibalik, serta menampilkan notifikasi bila kamera depan atau perangkat tidak mendukung torch).
+* Mendukung balik kamera depan/belakang, deteksi orientasi/auto-rotation (`orientation: "any"` di `manifest.json`), output utama `.mp4` (fallback `.webm`), tombol **Salin Kode**, **Share WA**, **↓ Simpan Video** manual, dan **Rekam Ulang**.
+
+### 4. Watermark & Pengaturan Aman
+* **Template Terkunci:** Menggunakan template tunggal **`Armor Polos`** (`armor_clean`) agar tampilan seragam dan aman.
+* **Kotak Kode Asli Putih Solid:** Kode `WDH-YYYYMMDD-XXXXXX` memakai latar putih solid `#ffffff` agar tetap terbaca tajam di berbagai tingkat transparansi kartu (0%–100%).
+* **Logo InKes Bawaan:** Langsung merender `./logo-INKES.webp` (beserta fallback tertanam di `watermark.js`) di atas judul laporan tanpa perlu unggah manual. Tersedia sakelar **Tampilkan Logo InKes di Atas Judul** (`wdh_wm_show_top_logo_v2`, default aktif) dan slider **Skala Logo InKes** (`50%`–`150%`, default `100%`).
+* **Kontrol Lain di Modal Pengaturan:** Judul header (default `LAPORAN HARIAN`, preset cepat termasuk `LAPORAN KERJA`, `EVENT`, `INSPEKSI`, `MAINTENANCE`), transparansi latar kartu, skala kartu, alamat kustom, koordinat GPS DMS & **Parse Link GMaps**, tombol **Reset Cache & Muat Ulang**, dan tombol **Keluar Akun**. Tombol **Batal** mengembalikan *snapshot* pengaturan sebelumnya.
+
+### 5. Offline-First & Sinkronisasi Kode Asli
+* **Service Worker (`sw.js`):** Font & aset gambar memakai strategi *cache-first*, sedangkan HTML/JS/CSS memakai *stale-while-revalidate* agar aplikasi tetap terbuka instan saat sinyal lemah/offline.
+* **Antrean `IndexedDB` (`verify_queue`):** Menyimpan metadata + hash `SHA-256` file final, lalu otomatis mengirim ke Firestore `photo_verifications/{kode}` saat perangkat kembali online.
+* **Mode Tamu & Login Google:** Mendukung pengiriman dengan **Login Google** maupun mode tamu **`guest_local`** (bila aturan `firestore.rules` sudah mengizinkannya). Tab **Riwayat** menampilkan status transparan (`Tercatat di Server`, `Menunggu Sinkron`, `Perlu Izin / Login`, atau `Gagal — Coba Lagi`), tombol **Salin Kode**, **Kirim Teks WA**, dan **Hapus Log**.
+
+---
+
+## Struktur File Repositori (Flat di Root)
+
+Seluruh file diletakkan langsung di **root** repositori (tanpa subfolder):
+
+| Kelompok | File | Keterangan |
 | :--- | :--- | :--- |
-| **`firebase-config.js`** | *Sudah terisi* | Sudah berisi konfigurasi lengkap proyek `monitoring-db057` (termasuk `apiKey`). Tidak perlu ditimpa kecuali kunci proyek diganti. |
-| `NotoSansExtraCondensed-Medium.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r5.zip`. |
-| `NotoSansExtraCondensed-SemiBold.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r5.zip`. |
-| `NotoSansExtraCondensed-Bold.woff2` | *Sudah di repo* | Valid & tanpa perbaikan — tidak perlu diunggah ulang dari `V1-r5.zip`. |
-| `logo-saturnus.webp` | *Sudah termasuk di `V1-r5.zip`* | Badge kanan atas `Saturn verified` (512×512 RGBA WebP transparan sudut luar). |
-| `ironman-head.webp` | *Opsional* | Overlay kepala armor untuk preset `armor`. |
-| `logo-INKES.webp` / `logo-INKES.png` | *Opsional* | Strip logo kiri atas. Rapikan nama file menjadi persis `logo-INKES.webp` atau `logo-INKES.png`. |
-| `logo-CS-INHOUSE.webp` | *Opsional* | Strip logo kiri atas. |
-| `logo-K3.png` | *Opsional* | Strip logo kiri atas. |
+| **Kode Utama & Konfigurasi** | `index.html`, `style.css`, `app.js`, `watermark.js`, `offline-db.js`, `sync.js`, `firebase-config.js`, `sw.js`, `manifest.json` | Aplikasi inti, mesin watermark, IndexedDB (`wdh_saturn_offline_db_v1`), sinkronisasi Firebase SDK `10.14.1` (`monitoring-db057`), Service Worker, dan manifest PWA. |
+| **Aset Logo & Ikon** | `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `logo-saturnus.webp`, `logo-INKES.webp` | Perhatikan huruf besar/kecil: `logo-INKES.webp` memakai huruf kapital `INKES` (*case-sensitive* di GitHub Pages). |
+| **Font Lokal Offline** | `NotoSansExtraCondensed-Medium.woff2`, `NotoSansExtraCondensed-SemiBold.woff2`, `NotoSansExtraCondensed-Bold.woff2` | Font watermark lokal offline. |
+| **Dokumentasi** | `README.md`, `CHANGELOG.md`, `PANDUAN_INTEGRASI_WEB_UTAMA.md` | `PANDUAN_INTEGRASI_WEB_UTAMA.md` adalah catatan integrasi internal (opsional — tidak wajib diunggah ke root publik). |
 
-*(Service Worker `sw.js` memakai `Promise.allSettled` untuk aset opsional sehingga tidak akan gagal instal meskipun aset opsional belum disalin.)*
+*(Aset opsional seperti `ironman-head.webp`, `logo-INKES.png`, `logo-CS-INHOUSE.webp`, dan `logo-K3.png` didaftarkan pada `OPTIONAL_ASSETS` di `sw.js` sehingga tidak menggagalkan instalasi Service Worker meskipun tidak ada di repo.)*
 
 ---
 
-## Fitur Utama
+## Cara Deploy ke GitHub Pages
 
-* **Mode Foto Native:** Memakai kamera bawaan HP (`capture="environment"`) tanpa *crop*/*zoom* WebRTC + opsi **Pilih dari Galeri**.
-* **Mode Rekam Video Live Overlay:** `MediaRecorder` + `<canvas>` overlay waktu nyata (`HH:mm:ss WIB`), tombol balik kamera depan/belakang, output utama `.mp4` (fallback `.webm`).
-* **3 Preset Watermark:** `Armor Polos` (`armor_clean`, default), `Armor InKes` (`armor`), dan `Lama Soft` (`classic`) — sinkron dengan kunci `localStorage` repo utama.
-* **Kotak Kode Asli Putih Solid:** Kode `WDH-YYYYMMDD-XXXXXX` selalu memakai latar putih opaque `#ffffff` dengan karakter ramah OCR (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) di semua tingkat transparansi (termasuk 100%).
-* **Modal Pengaturan yang Aman:** Mengubah judul header (default `LAPORAN HARIAN`, mis. `EVENT`), slider transparansi kartu/armor/skala, logo kustom atas judul + slider transparansi, GPS DMS & parser tautan Google Maps. Tombol **Batal** benar-benar mengembalikan snapshot sebelumnya.
-* **Simpan ke Galeri & Share WA:** Auto-download ke folder *Downloads* (muncul di album *Download* Galeri Android) + tombol **Share WA** via Web Share API (`navigator.share({ files })`) lengkap dengan caption kode verifikasi dan fallback `wa.me/?text=...`.
-* **Antrean Offline `IndexedDB` + Auto-Sync:** Menyimpan metadata + hash `SHA-256` file final sebagai `pending_sync`. Otomatis mengirim ke `photo_verifications/{kode}` saat kembali `online`, halaman kembali aktif (`visibilitychange`), atau tombol **Sinkronkan**. Status jujur di layar: `Menunggu Jaringan`, `Menunggu Login`, `Gagal — Coba Lagi`, atau `Tercatat di Server`.
+1. Repo yang digunakan berjalan pada akun GitHub `kurasiproject003` (misalnya `kurasiproject003/saturnverivied`). Semua path di aplikasi memakai `./` relatif sehingga tetap berfungsi tanpa mengubah kode selama satu *origin* dengan `monitoring-cs-inkes` (`https://kurasiproject003.github.io/`).
+   * *Catatan URL integrasi:* Sebelum menyalin tautan ke `#leftDrawer` di `monitoring-cs-inkes`, pastikan path URL memakai nama repositori aktif Anda (`.../saturnverivied/?from=main`, bukan nama lama bila berbeda).
+2. **`firebase-config.js` sudah terisi** konfigurasi proyek `monitoring-db057` (`apiKey` sudah ada) — tidak perlu ditimpa kecuali kunci proyek diganti.
+3. Unggah seluruh berkas rilis (atau berkas pembaruan dari paket update) ke **root** branch `main`, timpa berkas lama dengan nama yang sama, dan pastikan tidak ada berkas duplikat berakhiran `(1)`, `_2`, `_baru`, atau `-copy`.
+4. Aktifkan **GitHub Pages** dari branch `main`, folder `/ (root)`.
+5. Setelah *deploy*, buka aplikasi minimal 1 kali saat **online** (atau gunakan **⚙ Atur → Reset Cache & Muat Ulang** bila HP masih memuat versi lama) agar Service Worker memperbarui cache ke `watermark-saturnverfied-v2-20261228-r6`.
+
+---
+
+## Checklist Uji Singkat `V2 r6` di HP
+
+1. Buka tab **Foto**: pastikan hanya ada satu tombol kuning **`Aktifkan Kamera`**, dan mengetuknya langsung membuka **kamera bawaan HP** (tidak membuka kamera live WebRTC dan tidak *auto-start* saat aplikasi dibuka).
+2. Ambil 1 foto: watermark Saturn Verified terpasang, *overlay guard* muncul 1,0 detik, foto masuk ke **Foto Terbaru Diambil** tanpa popup unduhan otomatis.
+3. Tekan lama foto di **Foto Terbaru Diambil** untuk masuk mode pilih banyak: pastikan tombol **`Share WA (n)`** tampil identik dengan **`Share WA`** di header (ikon WhatsApp inline + teks hijau polos `#25d366` tanpa kotak), dan angka `(n)` berubah mengikuti jumlah foto yang dipilih tanpa menghilangkan ikon.
+4. Uji **Lightbox** (Perbesar, ↓ Unduh, Share WA, Hapus) serta tab **Rekam Video** (kamera live WebRTC, Flash/Torch, balik kamera, dan rekam singkat).
+5. Uji mode offline singkat (Mode Pesawat) lalu online kembali untuk memastikan antrean kode `WDH-...` tersinkron ke server.
 
 ---
 
 ## Catatan Batasan Browser
 
-* Browser seluler tidak mengizinkan penulisan diam-diam ke folder kamera `DCIM`. File otomatis diunduh ke folder **Downloads** (Android langsung terbaca di Galeri/Foto; iOS masuk ke aplikasi *Files* dan bisa disimpan ke *Photos* lewat tombol **Share WA / Simpan**).
-* Selama HP belum online & sinkronisasi belum selesai, kode asli belum muncul saat dicari di `cek.html`. Badge di tab **Riwayat** menampilkan status sebenarnya secara transparan.
-* Buka aplikasi ini **minimal 1 kali saat online** di HP agar Service Worker selesai melakukan *precache* sebelum digunakan di area tanpa sinyal.
-* Baca `docs-integrasi/PANDUAN_INTEGRASI_WEB_UTAMA.md` untuk menyisipkan tautan ke sidebar `#leftDrawer` `monitoring-cs-inkes` serta memastikan `cek.js` menampilkan status valid dengan aman ketika `driveUrl` kosong.
+* Browser seluler tidak mengizinkan penulisan diam-diam ke folder kamera `DCIM`. File yang diunduh manual (**↓ Unduh** di Lightbox atau **↓ Simpan Video**) masuk ke folder **Downloads** (Android langsung terbaca di Galeri; iOS masuk ke *Files*).
+* Pengiriman file langsung ke WhatsApp memakai Web Share API (`navigator.share({ files })`). Bila browser belum mendukung kirim file/banyak file sekaligus, aplikasi otomatis mengunduh file agar bisa dilampirkan manual di WhatsApp.
+* Fitur **Flash / Torch** di tab **Rekam Video** bergantung pada dukungan kamera belakang dan browser perangkat.
+* Selama HP masih offline atau sinkronisasi belum selesai, kode asli belum muncul saat dicek di `cek.html`; cek status sebenarnya di tab **Riwayat**.
