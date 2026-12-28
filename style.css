@@ -1,4 +1,4 @@
-/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r7) */
+/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r8) */
 :root {
   --bg-deep: #04161a;
   --bg-surface: #072227;
@@ -344,7 +344,7 @@ body {
   100% { opacity: 0; }
 }
 
-/* Overlay Guard hasil foto (1,0 detik tahan double-tap; tap-to-dismiss setelah 300ms) */
+/* Overlay singkat hasil foto (otomatis menutup 400ms tanpa klik/sentuh manual) */
 .capture-overlay {
   position: absolute;
   inset: 0;
@@ -354,7 +354,8 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: default;
+  pointer-events: none;
   user-select: none;
 }
 
@@ -414,7 +415,7 @@ body {
 }
 
 .capture-overlay-fill.is-running {
-  animation: wdhGuardCountdown 1000ms linear forwards;
+  animation: wdhGuardCountdown 380ms linear forwards;
 }
 
 @keyframes wdhGuardCountdown {
@@ -771,16 +772,26 @@ body {
 }
 
 .recent-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
 }
-
+.recent-grid::-webkit-scrollbar { display: none; }
+.recent-grid .recent-thumb {
+  flex: 0 0 calc((100% - 20px) / 3);
+  min-width: 0;
+  scroll-snap-align: start;
+}
 @media (min-width: 520px) {
-  .recent-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-  }
+  .recent-grid .recent-thumb { flex: 0 0 calc((100% - 30px) / 4); }
 }
 
 .recent-select-bar {
@@ -847,7 +858,7 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
   transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
 
@@ -979,6 +990,7 @@ body {
 }
 
 .lightbox-stage {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -989,9 +1001,10 @@ body {
   background: #010709;
   border-radius: 12px;
   border: 1px solid var(--line-subtle);
+  touch-action: pan-y;
 }
-
 .lightbox-stage.is-zoomed {
+  touch-action: auto;
   align-items: flex-start;
   justify-content: flex-start;
 }
@@ -1795,4 +1808,18 @@ body.is-video-landscape-fs {
     border-radius: 14px;
     line-height: 1.2;
   }
+}
+
+/* =========================================================================
+   V2 r8 (build 20261228-2-r8-v2) — Header Share WA & Swipe Pratinjau Foto
+   ========================================================================= */
+.recent-head .btn-wa-text {
+  padding: 2px 4px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.stage-card:not(.is-fullscreen) #photoPreviewCanvas {
+  touch-action: pan-y;
+  cursor: pointer;
 }

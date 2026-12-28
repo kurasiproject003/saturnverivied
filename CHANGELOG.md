@@ -1,5 +1,29 @@
 # Changelog — Watermark Saturn Verified Offline (`watermark-saturnverfied`)
 
+## V2 r8 — 2026-12-28 (Build: 20261228-2-r8-v2)
+**Status:** Penyempurnaan audit `V2 r8`: swipe horizontal strip Foto Terbaru & pratinjau utama, overlay hasil foto otomatis murni `400ms`, pencegah zoom tak sengaja saat swipe Lightbox + dukungan keyboard `←`/`→`, serta fallback `Share WA (N)` & sinkronisasi versi/dokumentasi
+**CACHE_NAME:** `watermark-saturnverfied-v2-20261228-r8-v2`
+
+### Diubah (Pembaruan `v2-r8-update-v2.zip`)
+* **`index.html`:** Memperbarui seluruh query cache-bust ke `?v=20261228-2-r8-v2`, subtitle ke `V2 r8 • Kamera HP & Swipe Foto (r8-v2)`, komentar overlay ke `400ms`, serta petunjuk gestur geser di `#recentPhotosHint`.
+* **`style.css`:**
+  * Memperbaiki gestur geser horizontal strip Foto Terbaru (`.recent-grid` memakai `touch-action: pan-x pan-y; overscroll-behavior-x: contain;`, `.recent-thumb` memakai `touch-action: pan-x pan-y;` dan lebar `calc((100% - 20px) / 3)` sesuai `gap: 10px`).
+  * Mengubah `.capture-overlay` menjadi non-interaktif (`cursor: default; pointer-events: none;`) dan mempercepat animasi `.capture-overlay-fill.is-running` ke `380ms`.
+  * Merapikan aturan ganda `.lightbox-stage.is-zoomed`, mengembalikan komentar blok Video Landscape menjadi `V2 r7 (build 20261228-2-r7)`, serta menambahkan `touch-action: pan-y; cursor: pointer;` pada `#photoPreviewCanvas` di kartu utama.
+* **`app.js`:**
+  * Menurunkan `OVERLAY_GUARD_MS` ke `400` (`ms`), menghapus *listener* klik tutup manual pada `#photoResultOverlay`, dan membuat tombol `Escape` maupun `handleBackAction()` menunggu overlay menutup otomatis.
+  * Menambahkan `lightboxSwiped` + pengecekan `ev.isPrimary !== false` & `ev.pointerId` agar swipe di `#lightboxStage` tidak memicu *zoom* tak sengaja pada `#lightboxImg`, serta menambahkan navigasi `ArrowLeft` / `ArrowRight` saat Lightbox terbuka.
+  * Menambahkan `showPreviewItemAtIndex()` / `stepPreviewPhoto()` agar pratinjau foto besar di kartu utama (`#photoStageViewport` / `#photoPreviewCanvas`) bisa digeser kiri/kanan antar foto terbaru dan diketuk untuk membuka Lightbox.
+  * Menambahkan *fallback* `[lastPhoto]` pada `shareSelectedRecentPhotos()` dan hitungan tombol `updateSharePhotoWaVisibility()` saat daftar Foto Terbaru belum selesai termuat.
+  * Menjaga konsistensi `activePreviewItem` saat foto dihapus dari Lightbox atau multiselect, merapikan teks status awal `showPhotoResultOverlay()`, dan menaikkan `BUILD_TAG` serta registrasi Service Worker ke `20261228-2-r8-v2`.
+* **`sw.js`:** Menaikkan `CACHE_NAME` ke `watermark-saturnverfied-v2-20261228-r8-v2` dan seluruh `CORE_ASSETS` query ke `?v=20261228-2-r8-v2` agar browser otomatis mengganti cache `r7`/`r8` lama.
+* **`README.md`:** Menyelaraskan versi aktif, `CACHE_NAME`, durasi overlay `400ms`, alur `Share WA` header, dan dukungan swipe horizontal.
+
+### Termasuk dari `V2 r8` awal (`20261228-2-r8`)
+* Menghapus tombol `#btnSharePhotoWa` dan memindahkan `#btnRecentShareWa` ke kanan header **Foto Terbaru Diambil**.
+* Mengubah `.recent-grid` menjadi *horizontal swipe carousel* (`scroll-snap-type: x mandatory`) dan menambahkan `openLightboxAtIndex()` / `stepLightbox()`.
+
+
 ## V2 r7 — 2026-12-28 (Build: 20261228-2-r7)
 **Status:** Penambahan tombol **`Landscape` / `Potret`** di tab **Rekam Video** (pendekatan gabungan: layar penuh + kunci orientasi OS + *fallback* kanvas `1280×720`), terkunci otomatis selama perekaman
 **CACHE_NAME:** `watermark-saturnverfied-v2-20261228-r7`

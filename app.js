@@ -1,5 +1,6 @@
 /**
- * app.js — Pengendali utama Saturn Verified Offline (V2-r7)
+ * app.js — Pengendali utama Saturn Verified Offline (V2-r8)
+ * Pembaruan V2-r8 (build 20261228-2-r8): Multi-WA di header, overlay cepat 450ms, swipe next/prev.
  * Pembaruan V2-r7 (build 20261228-2-r7):
  * - Tambah tombol orientasi Landscape / Potret (#btnVideoOrient) di mode Rekam Video
  *   dengan pendekatan gabungan: coba layar penuh + screen.orientation.lock("landscape")
@@ -270,7 +271,6 @@
     photoOverlayHint: $("photoOverlayHint"),
     photoOverlayFill: $("photoOverlayFill"),
     btnSnapPhoto: $("btnSnapPhoto"),
-    btnSharePhotoWa: $("btnSharePhotoWa"),
     btnSwitchPhotoFacing: $("btnSwitchPhotoFacing"),
     btnStopPhotoCam: $("btnStopPhotoCam"),
     btnToggleFlash: $("btnToggleFlash"),
@@ -369,8 +369,8 @@
   const HOLD_DELAY_MS = 450;
   const HOLD_MOVE_TOLERANCE_PX = 10;
   const ASPECT_MODE_KEY = "wdh_saturn_photo_aspect_v1";
-  const OVERLAY_GUARD_MS = 1000;
-  const OVERLAY_DISMISS_AFTER_MS = 300;
+  const OVERLAY_GUARD_MS = 400;
+  const OVERLAY_DISMISS_AFTER_MS = 0;
   const MAX_MEMORY_PHOTOS = 20;
   const LIVE_PREVIEW_MAX_EDGE = 1280;
   const CAPTURE_MAX_EDGE = 2560;
@@ -445,8 +445,23 @@
   let holdStartY = 0;
   let activeHoldPointerId = null;
   let activeLightboxItem = null;
+  let activeLightboxIndex = -1;
   let activeLightboxUrl = "";
   let activeZoom = 1;
+  let activePreviewItem = null;
+  let previewDrawSeq = 0;
+  let previewSwipeStartX = 0;
+  let previewSwipeStartY = 0;
+  let previewSwipePointerId = null;
+  let previewSwipeTracking = false;
+  let previewSwiped = false;
+  let previewSwipedResetTimer = null;
+  let lightboxSwipeStartX = 0;
+  let lightboxSwipeStartY = 0;
+  let lightboxSwipePointerId = null;
+  let lightboxSwipeTracking = false;
+  let lightboxSwiped = false;
+  let lightboxSwipedResetTimer = null;
 
   function toast(msg, ms = 2600) {
     el.toastBox.textContent = msg;
@@ -768,8 +783,15 @@
   }
 
   function updateSharePhotoWaVisibility() {
-    if (!el.btnSharePhotoWa) return;
-    el.btnSharePhotoWa.hidden = !getLatestSharePhotoItem();
+    if (!el.btnRecentShareWa) return;
+    const total = recentItemsCache.length || ((lastPhoto && lastPhoto.blob) ? 1 : 0);
+    const count = isRecentSelectMode ? selectedRecentCodes.size : total;
+    el.btnRecentShareWa.hidden = isRecentSelectMode ? false : total === 0;
+    el.btnRecentShareWa.disabled = count === 0;
+    const span = el.btnRecentShareWa.querySelector("span");
+    const label = count > 0 ? `Share WA (${count})` : "Share WA";
+    if (span) span.textContent = label;
+    else el.btnRecentShareWa.textContent = label;
   }
 
   function updateHudLastThumb(overrideBlob = null) {
@@ -1038,24 +1060,14 @@
     photoOverlayUrl = URL.createObjectURL(blob);
     el.photoOverlayImg.src = photoOverlayUrl;
     el.photoOverlayCode.textContent = code || "WDH-";
-    el.photoOverlayHint.textContent = savedToDb === null
-      ? "Menyimpan lokal…"
-      : (savedToDb ? "Tersimpan lokal" : "Tersimpan sementara (memori)");
-
-    // Restart progress bar 1,0 detik
+    // Restart progress bar 380ms (tutup otomatis 400ms)
     el.photoOverlayFill.classList.remove("is-running");
     void el.photoOverlayFill.offsetWidth;
     el.photoOverlayFill.classList.add("is-running");
 
     photoOverlayOpenedAtMs = Date.now();
     el.photoResultOverlay.hidden = false;
-
-    photoOverlayHintTimer = setTimeout(() => {
-      if (!el.photoResultOverlay.hidden) {
-        el.photoOverlayHint.textContent = "Ketuk layar untuk lanjut memotret";
-      }
-    }, OVERLAY_DISMISS_AFTER_MS);
-
+    el.photoOverlayHint.textContent = "Otomatis lanjut…";
     photoOverlayAutoTimer = setTimeout(() => {
       dismissPhotoOverlay(true);
     }, OVERLAY_GUARD_MS);
@@ -1203,10 +1215,22 @@
     };
 
     lastPhoto = { blob, fileName, code, record: localRecordFallback };
+    if (!fromLiveCamera) {
+      previewDrawSeq++;
+      activePreviewItem = {
+        code,
+        blob,
+        fileName,
+        mimeType: "image/jpeg",
+        area: areaVal,
+        note: noteVal,
+        capturedWib: wib.fullWib
+      };
+    }
     updateSharePhotoWaVisibility();
     updateHudLastThumb(blob);
 
-    // Tampilkan overlay guard 1,0 detik segera tanpa menunggu penulisan IndexedDB
+    // Tampilkan overlay singkat 400ms segera tanpa menunggu penulisan IndexedDB
     if (!fromLiveCamera) {
       triggerShutterFlash();
       if (navigator.vibrate) {
@@ -2111,11 +2135,7 @@
     el.recentPhotosHint.hidden = isRecentSelectMode || total === 0;
     el.recentPhotosGrid.classList.toggle("is-selecting", isRecentSelectMode);
     el.recentSelectCount.textContent = `${count} dipilih`;
-    el.btnRecentShareWa.disabled = count === 0;
-    const recentShareLabel = el.btnRecentShareWa.querySelector("span");
-    const shareWaLabel = count > 0 ? `Share WA (${count})` : "Share WA";
-    if (recentShareLabel) recentShareLabel.textContent = shareWaLabel;
-    else el.btnRecentShareWa.textContent = shareWaLabel;
+    updateSharePhotoWaVisibility();
     el.btnRecentDeleteSelected.disabled = count === 0;
     el.btnRecentSelectAll.textContent = "Pilih Semua";
     el.btnRecentSelectAll.disabled = total === 0 || count === total;
@@ -2191,10 +2211,17 @@
 
     if (lastPhoto && deletedCodes.has(lastPhoto.code)) {
       lastPhoto = null;
+    }
+    if (activePreviewItem && deletedCodes.has(activePreviewItem.code)) {
+      activePreviewItem = null;
+      previewDrawSeq++;
       el.photoPreviewCanvas.hidden = true;
       if (!photoMediaStream) el.photoPlaceholder.hidden = false;
-      updateSharePhotoWaVisibility();
+    } else if (!lastPhoto && !activePreviewItem) {
+      el.photoPreviewCanvas.hidden = true;
+      if (!photoMediaStream) el.photoPlaceholder.hidden = false;
     }
+    updateSharePhotoWaVisibility();
 
     exitRecentSelectMode();
     await refreshRecentPhotos();
@@ -2209,9 +2236,14 @@
   }
 
   async function shareSelectedRecentPhotos() {
-    const chosen = recentItemsCache.filter((item) => item && item.blob && selectedRecentCodes.has(item.code));
+    let chosen = isRecentSelectMode
+      ? recentItemsCache.filter((item) => item && item.blob && selectedRecentCodes.has(item.code))
+      : recentItemsCache.filter((item) => item && item.blob);
+    if (!isRecentSelectMode && !chosen.length && lastPhoto && lastPhoto.blob) {
+      chosen = [lastPhoto];
+    }
     if (!chosen.length) {
-      toast("Pilih minimal 1 foto dulu.");
+      toast(isRecentSelectMode ? "Pilih minimal 1 foto dulu." : "Belum ada foto untuk dibagikan.");
       return;
     }
     const entries = chosen.map((item) => ({
@@ -2338,9 +2370,35 @@
     el.lightboxImg.style.width = z > 1.01 ? `${Math.round(z * 100)}%` : "100%";
   }
 
-  function openLightbox(item) {
+  function openLightboxAtIndex(idx) {
+    if (!Array.isArray(recentItemsCache) || !recentItemsCache.length) return;
+    const len = recentItemsCache.length;
+    const safeIdx = ((idx % len) + len) % len;
+    const item = recentItemsCache[safeIdx];
     if (!item || !item.blob) return;
     closeLightbox();
+    activeLightboxIndex = safeIdx;
+    activeLightboxItem = item;
+    activeLightboxUrl = URL.createObjectURL(item.blob);
+    el.lightboxImg.src = activeLightboxUrl;
+    const posLabel = len > 1 ? ` (${safeIdx + 1}/${len})` : "";
+    el.lightboxTitle.textContent = (item.code || "Pratinjau Foto") + posLabel;
+    const areaLine = formatAreaDisplay(item.area || "", item.note || "");
+    const lbMetaParts = [];
+    if (areaLine) lbMetaParts.push(areaLine);
+    if (item.capturedWib) lbMetaParts.push(item.capturedWib);
+    el.lightboxMeta.textContent = lbMetaParts.join(" • ");
+    applyLightboxZoom(1);
+    el.lightboxStage.scrollTop = 0;
+    el.lightboxStage.scrollLeft = 0;
+    el.photoLightboxModal.hidden = false;
+  }
+  function openLightbox(item) {
+    if (!item || !item.blob) return;
+    const idx = recentItemsCache.findIndex((it) => it && it.code === item.code);
+    if (idx >= 0) { openLightboxAtIndex(idx); return; }
+    closeLightbox();
+    activeLightboxIndex = -1;
     activeLightboxItem = item;
     activeLightboxUrl = URL.createObjectURL(item.blob);
     el.lightboxImg.src = activeLightboxUrl;
@@ -2355,6 +2413,51 @@
     el.lightboxStage.scrollLeft = 0;
     el.photoLightboxModal.hidden = false;
   }
+  function stepLightbox(delta) {
+    if (!recentItemsCache.length || activeLightboxIndex < 0) return;
+    openLightboxAtIndex(activeLightboxIndex + delta);
+  }
+
+  function showPreviewItemAtIndex(idx) {
+    if (!Array.isArray(recentItemsCache) || !recentItemsCache.length) return;
+    const len = recentItemsCache.length;
+    const safeIdx = ((idx % len) + len) % len;
+    const item = recentItemsCache[safeIdx];
+    if (!item || !item.blob) return;
+    const seq = ++previewDrawSeq;
+    const url = URL.createObjectURL(item.blob);
+    const img = new Image();
+    img.onload = () => {
+      try { URL.revokeObjectURL(url); } catch (_) {}
+      if (seq !== previewDrawSeq || photoMediaStream) return;
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h) return;
+      const canvas = el.photoPreviewCanvas;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      activePreviewItem = item;
+      el.photoPlaceholder.hidden = true;
+      el.photoLiveCanvas.hidden = true;
+      canvas.hidden = false;
+    };
+    img.onerror = () => {
+      try { URL.revokeObjectURL(url); } catch (_) {}
+    };
+    img.src = url;
+  }
+
+  function stepPreviewPhoto(delta) {
+    if (photoMediaStream || el.photoPreviewCanvas.hidden || !el.photoResultOverlay.hidden) return;
+    if (!recentItemsCache.length) return;
+    const current = activePreviewItem || lastPhoto;
+    let curIdx = current ? recentItemsCache.findIndex((it) => it && it.code === current.code) : 0;
+    if (curIdx < 0) curIdx = 0;
+    showPreviewItemAtIndex(curIdx + delta);
+  }
 
   function closeLightbox() {
     el.photoLightboxModal.hidden = true;
@@ -2364,6 +2467,8 @@
       activeLightboxUrl = "";
     }
     activeLightboxItem = null;
+    lightboxSwipeTracking = false;
+    lightboxSwipePointerId = null;
     applyLightboxZoom(1);
   }
 
@@ -2400,10 +2505,14 @@
     }
     if (lastPhoto && lastPhoto.code === item.code) {
       lastPhoto = null;
+    }
+    if (activePreviewItem && activePreviewItem.code === item.code) {
+      activePreviewItem = null;
+      previewDrawSeq++;
       el.photoPreviewCanvas.hidden = true;
       if (!photoMediaStream) el.photoPlaceholder.hidden = false;
-      updateSharePhotoWaVisibility();
     }
+    updateSharePhotoWaVisibility();
     closeLightbox();
     await refreshRecentPhotos();
     toast("Foto dihapus dari Foto Terbaru.");
@@ -2638,7 +2747,7 @@
       });
     }
 
-    // Foto: Kamera HP bawaan (tombol "Aktifkan Kamera") + Overlay Guard 1,0 detik
+    // Foto: Kamera HP bawaan (tombol "Aktifkan Kamera") + Overlay singkat otomatis 400ms
     if (el.btnSnapPhoto) el.btnSnapPhoto.addEventListener("click", () => captureLivePhoto());
     el.btnSwitchPhotoFacing.addEventListener("click", () => {
       if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
@@ -2648,7 +2757,56 @@
     el.btnStopPhotoCam.addEventListener("click", () => stopPhotoCameraStream(true, false));
     if (el.btnToggleFlash) el.btnToggleFlash.addEventListener("click", () => toggleTorch());
     if (el.btnVideoFlash) el.btnVideoFlash.addEventListener("click", () => toggleTorch());
-    el.photoResultOverlay.addEventListener("click", () => dismissPhotoOverlay(false));
+
+    // Swipe kiri/kanan & ketuk pada pratinjau besar kartu utama (saat kamera live tidak aktif)
+    if (el.photoStageViewport) {
+      el.photoStageViewport.addEventListener("pointerdown", (ev) => {
+        if (photoMediaStream || el.photoPreviewCanvas.hidden || !el.photoResultOverlay.hidden) return;
+        if (ev.isPrimary === false) {
+          previewSwipeTracking = false;
+          previewSwipePointerId = null;
+          return;
+        }
+        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        previewSwiped = false;
+        clearTimeout(previewSwipedResetTimer);
+        previewSwipeTracking = true;
+        previewSwipePointerId = ev.pointerId;
+        previewSwipeStartX = ev.clientX;
+        previewSwipeStartY = ev.clientY;
+      }, { passive: true });
+      el.photoStageViewport.addEventListener("pointerup", (ev) => {
+        if (!previewSwipeTracking || ev.pointerId !== previewSwipePointerId) return;
+        previewSwipeTracking = false;
+        previewSwipePointerId = null;
+        const dx = ev.clientX - previewSwipeStartX;
+        const dy = ev.clientY - previewSwipeStartY;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          previewSwiped = true;
+          clearTimeout(previewSwipedResetTimer);
+          previewSwipedResetTimer = setTimeout(() => { previewSwiped = false; }, 350);
+          stepPreviewPhoto(dx < 0 ? 1 : -1);
+        }
+      }, { passive: true });
+      el.photoStageViewport.addEventListener("pointercancel", () => {
+        previewSwipeTracking = false;
+        previewSwipePointerId = null;
+      }, { passive: true });
+    }
+    if (el.photoPreviewCanvas) {
+      el.photoPreviewCanvas.addEventListener("click", (ev) => {
+        if (previewSwiped) {
+          previewSwiped = false;
+          clearTimeout(previewSwipedResetTimer);
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
+        if (photoMediaStream || el.photoPreviewCanvas.hidden || !el.photoResultOverlay.hidden) return;
+        const target = activePreviewItem || getLatestSharePhotoItem();
+        if (target && target.blob) openLightbox(target);
+      });
+    }
 
     el.btnTakePhoto.addEventListener("click", () => {
       if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
@@ -2659,15 +2817,7 @@
       ev.target.value = "";
       if (f) loadPhotoFile(f);
     });
-    el.btnSharePhotoWa.addEventListener("click", () => {
-      const target = getLatestSharePhotoItem();
-      if (!target || !target.blob) return;
-      shareMediaToWhatsApp([{
-        blob: target.blob,
-        fileName: target.fileName || `${target.code || "foto"}.jpg`,
-        mimeType: target.mimeType || "image/jpeg"
-      }]);
-    });
+
 
     // Multiselect Foto Terbaru
     el.btnRecentSelectAll.addEventListener("click", toggleSelectAllRecent);
@@ -2677,10 +2827,49 @@
 
     // Lightbox Foto Terbaru (Zoom / Unduh / Share WA / Hapus)
     el.btnCloseLightbox.addEventListener("click", closeLightbox);
+    el.lightboxStage.addEventListener("pointerdown", (ev) => {
+      if (ev.isPrimary === false) {
+        lightboxSwipeTracking = false;
+        lightboxSwipePointerId = null;
+        return;
+      }
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      if (activeZoom > 1.05 || el.photoLightboxModal.hidden) return;
+      lightboxSwiped = false;
+      clearTimeout(lightboxSwipedResetTimer);
+      lightboxSwipeTracking = true;
+      lightboxSwipePointerId = ev.pointerId;
+      lightboxSwipeStartX = ev.clientX;
+      lightboxSwipeStartY = ev.clientY;
+    }, { passive: true });
+    el.lightboxStage.addEventListener("pointerup", (ev) => {
+      if (!lightboxSwipeTracking || ev.pointerId !== lightboxSwipePointerId) return;
+      lightboxSwipeTracking = false;
+      lightboxSwipePointerId = null;
+      const dx = ev.clientX - lightboxSwipeStartX;
+      const dy = ev.clientY - lightboxSwipeStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        lightboxSwiped = true;
+        clearTimeout(lightboxSwipedResetTimer);
+        lightboxSwipedResetTimer = setTimeout(() => { lightboxSwiped = false; }, 350);
+        stepLightbox(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+    el.lightboxStage.addEventListener("pointercancel", () => {
+      lightboxSwipeTracking = false;
+      lightboxSwipePointerId = null;
+    }, { passive: true });
     el.photoLightboxModal.addEventListener("click", (ev) => {
       if (ev.target === el.photoLightboxModal) closeLightbox();
     });
-    el.lightboxImg.addEventListener("click", () => {
+    el.lightboxImg.addEventListener("click", (ev) => {
+      if (lightboxSwiped) {
+        lightboxSwiped = false;
+        clearTimeout(lightboxSwipedResetTimer);
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
       applyLightboxZoom(activeZoom > 1.05 ? 1 : 2.2);
     });
     el.btnZoomIn.addEventListener("click", () => {
@@ -2730,8 +2919,20 @@
     });
 
     document.addEventListener("keydown", (ev) => {
+      if (!el.photoLightboxModal.hidden) {
+        if (ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          stepLightbox(-1);
+          return;
+        }
+        if (ev.key === "ArrowRight") {
+          ev.preventDefault();
+          stepLightbox(1);
+          return;
+        }
+      }
       if (ev.key !== "Escape") return;
-      if (!el.photoResultOverlay.hidden) dismissPhotoOverlay(false);
+      if (!el.photoResultOverlay.hidden) return;
       else if (!el.exitConfirmModal.hidden) closeExitConfirm();
       else if (!el.settingsModal.hidden) closeSettings(true);
       else if (!el.photoLightboxModal.hidden) closeLightbox();
@@ -2946,7 +3147,6 @@
 
   function handleBackAction() {
     if (!el.photoResultOverlay.hidden) {
-      dismissPhotoOverlay(false);
       return;
     }
     if (!el.exitConfirmModal.hidden) {
@@ -3030,7 +3230,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261228-2-r7").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261228-2-r8-v2").catch(() => {});
     });
   }
 
@@ -3048,7 +3248,7 @@
 
 /* === V2-r7 (build 20261228-2-r7): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261228-2-r7";
+  const BUILD_TAG = "20261228-2-r8-v2";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   // Offscreen cache metadata & 1-second aligned tick hook (berhenti saat tab tersembunyi)
