@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#062328" />
-  <meta name="description" content="Kamera watermark Saturn Verified mode offline — foto lewat kamera bawaan HP &amp; rekam video live, simpan lokal tanpa popup unduhan, Share WA multifoto, dan sinkronisasi kode asli WDH ke server." />
-  <title>Saturn Verified Offline — Kamera Watermark</title>
+  <meta name="description" content="SATURN CAM — kamera foto &amp; video watermark mode offline, simpan lokal tanpa popup unduhan, Share WA multifoto, dan pencatatan kode asli di belakang layar." />
+  <title>SATURN CAM</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -34,15 +34,15 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261228-2-r8-v2" />
+  <link rel="stylesheet" href="./style.css?v=20261228-2-r9" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img class="brand-icon" src="./icon-192.png" alt="Saturn Verified" />
+      <img class="brand-icon" src="./icon-192.png" alt="SATURN CAM" />
       <div>
-        <h1 class="brand-title">Saturn Verified Offline</h1>
-        <span class="brand-sub">V2 r8 • Kamera HP &amp; Swipe Foto (r8-v2)</span>
+        <h1 class="brand-title">SATURN CAM</h1>
+        <span class="brand-sub">V2 r9 • Kamera HP &amp; Mode Offline</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -56,7 +56,6 @@
     <section class="status-strip" aria-label="Status Koneksi dan Sinkronisasi">
       <div class="status-pills">
         <span class="dot-label"><span class="dot" id="netDot"></span><span id="netLabel">Memeriksa…</span></span>
-        <span class="dot-label" id="pendingLabel">Antrean: 0</span>
         <span class="dot-label" id="authLabel">Mode: —</span>
       </div>
       <div class="status-pills">
@@ -73,7 +72,6 @@
     <nav class="mode-tabs" role="tablist">
       <button type="button" class="mode-tab is-active" data-tab="photo" role="tab" aria-selected="true">Foto</button>
       <button type="button" class="mode-tab" data-tab="video" role="tab" aria-selected="false">Rekam Video</button>
-      <button type="button" class="mode-tab" data-tab="history" role="tab" aria-selected="false">Riwayat (<span id="tabHistoryCount">0</span>)</button>
     </nav>
 
     <!-- Input Personil, Area & Keterangan (dipakai foto & video) -->
@@ -87,6 +85,7 @@
         <label for="selectArea">Area / Lokasi</label>
         <select id="selectArea">
           <option value="">(Tanpa area)</option>
+          <option value="Gedung InKes" selected>Gedung InKes</option>
           <option value="Basement 1">Basement 1</option>
           <option value="Basement 2">Basement 2</option>
           <option value="Lt. 1">Lt. 1</option>
@@ -156,7 +155,7 @@
         <div class="photo-stage-viewport" id="photoStageViewport">
           <div class="stage-placeholder" id="photoPlaceholder">
             <strong>Kamera HP Watermark Siap</strong>
-            Tekan <em>Aktifkan Kamera</em> untuk memotret memakai kamera bawaan HP — watermark Saturn Verified otomatis terpasang tanpa popup unduhan, lalu langsung masuk ke Foto Terbaru.
+            Tekan <em>Aktifkan Kamera</em> untuk memotret memakai kamera bawaan HP — watermark otomatis terpasang tanpa popup unduhan, lalu langsung masuk ke Foto Terbaru.
           </div>
           <canvas id="photoLiveCanvas" hidden></canvas>
           <canvas id="photoPreviewCanvas" hidden></canvas>
@@ -274,18 +273,6 @@
       </div>
     </section>
 
-    <!-- VIEW: RIWAYAT -->
-    <section id="viewHistory" hidden aria-label="Riwayat Kode Verifikasi Lokal">
-      <div class="history-header">
-        <span class="hint-line">Catatan metadata kode asli tersimpan aman di perangkat (IndexedDB).</span>
-        <div class="status-pills">
-          <button type="button" class="btn-bare is-cyan" id="btnHistorySync">↻ Sinkronkan Tertunda</button>
-          <button type="button" class="btn-bare is-danger" id="btnClearSynced">Hapus yg Tersinkron</button>
-        </div>
-      </div>
-      <div class="history-list" id="historyList"></div>
-      <p class="hint-line" id="historyEmpty" hidden>Belum ada catatan kode asli di perangkat ini.</p>
-    </section>
   </main>
 
   <!-- Modal Lightbox Foto Terbaru (Perbesar / Unduh / Share WA / Hapus) -->
@@ -339,14 +326,6 @@
 
       <div class="slider-row">
         <div class="slider-row-head">
-          <span>Transparansi Latar Kartu</span>
-          <strong id="panelAlphaVal">72%</strong>
-        </div>
-        <input type="range" id="panelAlphaRange" min="0" max="100" step="1" />
-      </div>
-
-      <div class="slider-row">
-        <div class="slider-row-head">
           <span>Skala Ukuran Kartu</span>
           <strong id="cardScaleVal">100%</strong>
         </div>
@@ -377,17 +356,25 @@
       <div class="field">
         <input type="text" id="inputCustomAddress" placeholder="Alamat kustom (opsional)" />
       </div>
+      <div class="field nearby-search-block">
+        <label for="inputAddressSearch">Cari Alamat Terdekat</label>
+        <div class="nearby-search-row">
+          <input type="text" id="inputAddressSearch" placeholder="Nama tempat/jalan (kosong = sekitar GPS)" autocomplete="off" />
+          <button type="button" class="btn-bare is-gold" id="btnFindNearbyAddress">Cari Alamat</button>
+        </div>
+        <div class="nearby-status" id="addressSearchStatus" hidden></div>
+        <div class="nearby-results" id="addressSearchResults" role="listbox" aria-label="Hasil pencarian alamat terdekat" hidden></div>
+      </div>
 
       <div class="toggle-line">
         <label for="toggleShowCoords">Tampilkan Baris Koordinat GPS</label>
         <input type="checkbox" id="toggleShowCoords" />
       </div>
       <div class="field">
-        <input type="text" id="inputCustomCoords" placeholder="Koordinat DMS atau tempel tautan Google Maps" />
+        <input type="text" id="inputCustomCoords" placeholder="Koordinat DMS (contoh: 6°20&#39;37.2&quot;S, 106°44&#39;15.1&quot;E)" />
       </div>
       <div class="status-pills">
         <button type="button" class="btn-bare is-cyan" id="btnRefreshGps">⌖ Ambil GPS</button>
-        <button type="button" class="btn-bare is-gold" id="btnParseGmaps">Parse Link GMaps</button>
       </div>
 
       <div class="status-pills" style="justify-content: space-between; border-top: 1px solid var(--line-subtle); padding-top: 10px;">
@@ -406,7 +393,7 @@
   <div class="confirm-backdrop" id="exitConfirmModal" hidden role="alertdialog" aria-modal="true" aria-labelledby="exitConfirmTitle" aria-describedby="exitConfirmDesc">
     <div class="confirm-card">
       <h2 id="exitConfirmTitle">Keluar dari aplikasi?</h2>
-      <p id="exitConfirmDesc">Yakin ingin keluar dari Saturn Verified Offline?</p>
+      <p id="exitConfirmDesc">Yakin ingin keluar dari SATURN CAM?</p>
       <div class="confirm-actions">
         <button type="button" class="btn-bare is-cyan" id="btnExitCancel">Batal</button>
         <button type="button" class="btn-bare is-danger" id="btnExitConfirm">Keluar</button>
@@ -416,10 +403,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261228-2-r8-v2"></script>
-  <script src="./offline-db.js?v=20261228-2-r8-v2"></script>
-  <script src="./watermark.js?v=20261228-2-r8-v2"></script>
-  <script src="./sync.js?v=20261228-2-r8-v2"></script>
-  <script src="./app.js?v=20261228-2-r8-v2"></script>
+  <script src="./firebase-config.js?v=20261228-2-r9"></script>
+  <script src="./offline-db.js?v=20261228-2-r9"></script>
+  <script src="./watermark.js?v=20261228-2-r9"></script>
+  <script src="./sync.js?v=20261228-2-r9"></script>
+  <script src="./app.js?v=20261228-2-r9"></script>
 </body>
 </html>
