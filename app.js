@@ -1,6 +1,14 @@
 /**
- * app.js — Pengendali utama SATURN CAM Offline (V2-r14)
- * Pembaruan V2-r14 (build 20261230-2-r14):
+ * app.js — Pengendali utama SATURN CAM Offline (V2-r15)
+ * Pembaruan V2-r15 (build 20261230-2-r15):
+ * - Mode Hybrid Kamera Foto: tombol utama "Aktifkan Kamera" membuka kamera live WebRTC
+ *   fullscreen sehingga watermark Saturn Verified tampil langsung saat membidik.
+ * - Tambah tombol orientasi Landscape / Potret (#btnPhotoOrient) di HUD Foto dengan
+ *   requestFullscreen + screen.orientation.lock("landscape") dan crop 16:9 / potret.
+ * - Fallback Kamera Bawaan HP (HD/HDR) tetap tersedia via #btnNativePhoto (layar utama)
+ *   dan pintasan #btnHudNativePhoto (dock kamera live); stream kamera live otomatis
+ *   dilepas sebelum membuka kamera bawaan OS.
+ * Pembaruan sebelumnya V2-r14 (build 20261230-2-r14):
  * - Mode hybrid logo di atas judul: Upload Galeri/Storage (resize maks 512px,
  *   transparansi terjaga, 100% offline), Tempel clipboard, dan Hapus.
  * - Pencarian logo online langsung di dalam aplikasi (Wikimedia Commons +
@@ -225,7 +233,7 @@
     inputAreaCustom: $("inputAreaCustom"),
     selectNote: $("selectNote"),
     inputNoteCustom: $("inputNoteCustom"),
-    // Foto (Kamera HP bawaan + Overlay Guard + dukungan helper Kamera Live)
+    // Foto (Hybrid: Kamera Live Watermark + Landscape/Potret + fallback Kamera HP HD/HDR)
     viewPhoto: $("viewPhoto"),
     nativeCameraInput: $("nativeCameraInput"),
     photoStageCard: $("photoStageCard"),
@@ -233,6 +241,8 @@
     camHudTop: $("camHudTop"),
     camHudBottom: $("camHudBottom"),
     btnHudAspect: $("btnHudAspect"),
+    btnPhotoOrient: $("btnPhotoOrient"),
+    btnHudNativePhoto: $("btnHudNativePhoto"),
     btnHudSwitchVideo: $("btnHudSwitchVideo"),
     btnHudSettings: $("btnHudSettings"),
     hudSelectArea: $("hudSelectArea"),
@@ -259,6 +269,8 @@
     btnStopPhotoCam: $("btnStopPhotoCam"),
     btnToggleFlash: $("btnToggleFlash"),
     btnTakePhoto: $("btnTakePhoto"),
+    btnNativePhoto: $("btnNativePhoto"),
+    photoFallbackRow: $("photoFallbackRow"),
     // Foto Terbaru Diambil
     recentPhotosSection: $("recentPhotosSection"),
     recentPhotosCount: $("recentPhotosCount"),
@@ -406,6 +418,13 @@
       return "full";
     }
   })();
+  let photoOrientMode = "auto"; // "auto" | "landscape" | "portrait"
+  let photoEnteredFullscreen = false;
+  let photoOrientSwitchSeq = 0;
+  let photoOrientUnlockTimer = null;
+  let lastPhotoOrientBtnState = "";
+  let lastPhotoCanvasW = 0;
+  let lastPhotoCanvasH = 0;
   let cachedLiveMeta = null;
   let hudLastThumbUrl = "";
   let photoLivePreviewCode = "";
@@ -792,6 +811,7 @@
     if (el.camHudTop) el.camHudTop.hidden = !active;
     if (el.camHudBottom) el.camHudBottom.hidden = !active;
     if (el.photoMainActions) el.photoMainActions.hidden = active;
+    if (el.photoFallbackRow) el.photoFallbackRow.hidden = active;
     if (!active && el.hudCustomRow) {
       el.hudCustomRow.hidden = true;
       if (el.hudCustomAreaInput) el.hudCustomAreaInput.hidden = true;
@@ -804,8 +824,38 @@
     }
   }
 
-  function computePhotoCrop(vw, vh, viewW, viewH, aspectMode) {
-    if (aspectMode !== "full" || !viewW || !viewH || !vw || !vh) {
+  function computePhotoCrop(vw, vh, viewW, viewH, aspectMode, orientMode = "auto") {
+    if (!vw || !vh) {
+      return { sx: 0, sy: 0, sw: vw, sh: vh };
+    }
+    if (orientMode === "landscape") {
+      if (aspectMode === "original" && vw > vh) {
+        return { sx: 0, sy: 0, sw: vw, sh: vh };
+      }
+      return computeExactCoverCrop(vw, vh, 16, 9);
+    }
+    if (orientMode === "portrait") {
+      if (aspectMode === "original") {
+        return vw <= vh ? { sx: 0, sy: 0, sw: vw, sh: vh } : computeExactCoverCrop(vw, vh, 3, 4);
+      }
+      const baseRatio = (viewW && viewH) ? (Math.min(viewW, viewH) / Math.max(viewW, viewH)) : (9 / 16);
+      let targetRatio = baseRatio;
+      const srcRatio = vw / vh;
+      const ratioDiff = Math.max(srcRatio / baseRatio, baseRatio / srcRatio);
+      if (ratioDiff > 2.2) {
+        targetRatio = srcRatio > baseRatio ? srcRatio / 1.85 : srcRatio * 1.85;
+      }
+      if (vw > vh && targetRatio > 0.75) targetRatio = 0.75;
+      if (srcRatio > targetRatio) {
+        const sw = Math.max(1, Math.round(vh * targetRatio));
+        const sx = Math.max(0, Math.round((vw - sw) / 2));
+        return { sx, sy: 0, sw, sh: vh };
+      }
+      const sh = Math.max(1, Math.round(vw / targetRatio));
+      const sy = Math.max(0, Math.round((vh - sh) / 2));
+      return { sx: 0, sy, sw: vw, sh };
+    }
+    if (aspectMode !== "full" || !viewW || !viewH) {
       return { sx: 0, sy: 0, sw: vw, sh: vh };
     }
     const srcRatio = vw / vh;
@@ -980,11 +1030,16 @@
     const vp = el.photoStageViewport;
     const viewW = vp ? vp.clientWidth : el.photoLiveCanvas.clientWidth;
     const viewH = vp ? vp.clientHeight : el.photoLiveCanvas.clientHeight;
-    const crop = computePhotoCrop(vw, vh, viewW, viewH, photoAspectMode);
+    const crop = computePhotoCrop(vw, vh, viewW, viewH, photoAspectMode, photoOrientMode);
 
     const previewRatio = Math.min(1, LIVE_PREVIEW_MAX_EDGE / Math.max(crop.sw, crop.sh));
     const pw = Math.max(1, Math.round(crop.sw * previewRatio));
     const ph = Math.max(1, Math.round(crop.sh * previewRatio));
+    lastPhotoCanvasW = pw;
+    lastPhotoCanvasH = ph;
+    syncPhotoOrientButtonUI(
+      photoOrientMode === "landscape" ? true : (photoOrientMode === "portrait" ? false : pw > ph)
+    );
     if (el.photoLiveCanvas.width !== pw || el.photoLiveCanvas.height !== ph) {
       el.photoLiveCanvas.width = pw;
       el.photoLiveCanvas.height = ph;
@@ -1454,11 +1509,122 @@
       photoHiddenVideoEl = null;
     }
     if (!keepFullscreen) {
+      photoOrientMode = "auto";
+      lastPhotoOrientBtnState = "";
+      lastPhotoCanvasW = 0;
+      lastPhotoCanvasH = 0;
+      exitPhotoFullscreenAndUnlock(false);
       setPhotoCamFullscreen(false);
       el.photoLiveCanvas.hidden = true;
       if (el.photoPreviewCanvas.hidden) {
         el.photoPlaceholder.hidden = false;
       }
+    }
+  }
+
+  function syncPhotoOrientButtonUI(isLandscapeActive) {
+    if (!el.btnPhotoOrient) return;
+    const key = isLandscapeActive ? "land" : "port";
+    if (key === lastPhotoOrientBtnState) return;
+    lastPhotoOrientBtnState = key;
+    el.btnPhotoOrient.setAttribute("aria-pressed", isLandscapeActive ? "true" : "false");
+    el.btnPhotoOrient.setAttribute(
+      "aria-label",
+      isLandscapeActive ? "Kembali ke mode Potret" : "Ubah foto ke mode Landscape"
+    );
+    el.btnPhotoOrient.title = isLandscapeActive ? "Kembali ke mode Potret" : "Ubah ke mode Landscape";
+    const span = el.btnPhotoOrient.querySelector("span");
+    if (span) span.textContent = isLandscapeActive ? "Potret" : "Landscape";
+  }
+
+  function exitPhotoFullscreenAndUnlock(forcePortraitLock = false) {
+    clearTimeout(photoOrientUnlockTimer);
+    const unlockOrient = () => {
+      try {
+        if (window.screen && window.screen.orientation && typeof window.screen.orientation.unlock === "function") {
+          window.screen.orientation.unlock();
+        }
+      } catch (_) {}
+    };
+    const finishExitFs = () => {
+      if (document.fullscreenElement && (photoEnteredFullscreen || forcePortraitLock)) {
+        isProgrammaticFsExit = true;
+        photoEnteredFullscreen = false;
+        clearTimeout(fsExitSafetyTimer);
+        fsExitSafetyTimer = setTimeout(() => { isProgrammaticFsExit = false; }, 700);
+        const p = document.exitFullscreen ? document.exitFullscreen() : null;
+        if (p && typeof p.then === "function") {
+          withTimeout(p, 800).catch(() => {}).finally(() => {
+            clearTimeout(fsExitSafetyTimer);
+            isProgrammaticFsExit = false;
+          });
+        } else {
+          clearTimeout(fsExitSafetyTimer);
+          isProgrammaticFsExit = false;
+        }
+      } else {
+        photoEnteredFullscreen = false;
+      }
+    };
+
+    if (forcePortraitLock && window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
+      withTimeout(window.screen.orientation.lock("portrait"), 650)
+        .catch(() => {})
+        .finally(() => {
+          finishExitFs();
+          photoOrientUnlockTimer = setTimeout(unlockOrient, 450);
+        });
+    } else {
+      unlockOrient();
+      finishExitFs();
+    }
+  }
+
+  async function setPhotoOrientationMode(nextMode, silent = false) {
+    if (!photoMediaStream || isCapturingPhoto) return;
+    const seq = ++photoOrientSwitchSeq;
+    clearTimeout(photoOrientUnlockTimer);
+
+    if (nextMode === "landscape") {
+      photoOrientMode = "landscape";
+      lastPhotoOrientBtnState = "";
+      syncPhotoOrientButtonUI(true);
+
+      let locked = false;
+      const rootEl = document.documentElement;
+      if (!document.fullscreenElement && rootEl && typeof rootEl.requestFullscreen === "function") {
+        try {
+          await withTimeout(rootEl.requestFullscreen({ navigationUI: "hide" }), 800);
+          photoEnteredFullscreen = true;
+        } catch (_) {
+          if (seq !== photoOrientSwitchSeq) return;
+          try {
+            await withTimeout(rootEl.requestFullscreen(), 700);
+            photoEnteredFullscreen = true;
+          } catch (_) {
+            photoEnteredFullscreen = false;
+          }
+        }
+      }
+      if (seq !== photoOrientSwitchSeq) return;
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
+        try {
+          await withTimeout(window.screen.orientation.lock("landscape"), 800);
+          locked = true;
+        } catch (_) {
+          locked = false;
+        }
+      }
+      if (seq !== photoOrientSwitchSeq) return;
+      if (!silent) {
+        toast(locked ? "Mode Landscape layar penuh aktif." : "Mode Landscape aktif (rasio 16:9).", 2000);
+      }
+    } else {
+      photoOrientMode = "portrait";
+      lastPhotoOrientBtnState = "";
+      syncPhotoOrientButtonUI(false);
+      exitPhotoFullscreenAndUnlock(true);
+      if (!silent) toast("Mode Potret layar penuh aktif.", 1800);
     }
   }
 
@@ -1485,7 +1651,7 @@
       const vp = el.photoStageViewport;
       const viewW = vp ? vp.clientWidth : el.photoLiveCanvas.clientWidth;
       const viewH = vp ? vp.clientHeight : el.photoLiveCanvas.clientHeight;
-      const crop = computePhotoCrop(vw, vh, viewW, viewH, photoAspectMode);
+      const crop = computePhotoCrop(vw, vh, viewW, viewH, photoAspectMode, photoOrientMode);
 
       const ratio = Math.min(1, CAPTURE_MAX_EDGE / Math.max(crop.sw, crop.sh));
       const outW = Math.max(1, Math.round(crop.sw * ratio));
@@ -3997,10 +4163,27 @@
       });
     }
 
+    const openNativePhotoCamera = () => {
+      if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
+      if (photoMediaStream) stopPhotoCameraStream(true, false);
+      el.nativeCameraInput.click();
+    };
+
     el.btnTakePhoto.addEventListener("click", () => {
       if (isCapturingPhoto || !el.photoResultOverlay.hidden) return;
-      el.nativeCameraInput.click();
+      startPhotoCameraStream(false, false);
     });
+    if (el.btnNativePhoto) el.btnNativePhoto.addEventListener("click", openNativePhotoCamera);
+    if (el.btnHudNativePhoto) el.btnHudNativePhoto.addEventListener("click", openNativePhotoCamera);
+    if (el.btnPhotoOrient) {
+      el.btnPhotoOrient.addEventListener("click", () => {
+        if (!photoMediaStream || isCapturingPhoto) return;
+        const isCurrentlyLandscape =
+          photoOrientMode === "landscape" ||
+          (photoOrientMode === "auto" && lastPhotoCanvasW > lastPhotoCanvasH);
+        setPhotoOrientationMode(isCurrentlyLandscape ? "portrait" : "landscape");
+      });
+    }
     el.nativeCameraInput.addEventListener("change", (ev) => {
       const f = ev.target.files && ev.target.files[0];
       ev.target.value = "";
@@ -4161,6 +4344,10 @@
       else if (!el.exitConfirmModal.hidden) closeExitConfirm();
       else if (!el.settingsModal.hidden) closeSettings(true);
       else if (!el.photoLightboxModal.hidden) closeLightbox();
+      else if (photoMediaStream) {
+        if (photoOrientMode === "landscape") setPhotoOrientationMode("portrait");
+        else stopPhotoCameraStream(true, false);
+      }
       else if (isRecentSelectMode) exitRecentSelectMode();
       else if (mediaStream && currentTab === "video") {
         if (isRecording) toast("Hentikan rekaman dulu sebelum keluar dari kamera video.", 2400);
@@ -4204,6 +4391,13 @@
           videoEnteredFullscreen = false;
           if (!isRecording && videoOrientMode === "landscape" && mediaStream) {
             setVideoOrientationMode("portrait", true);
+            toast("Kembali ke mode Potret layar penuh.", 1800);
+          }
+        }
+        if (photoEnteredFullscreen) {
+          photoEnteredFullscreen = false;
+          if (!isCapturingPhoto && photoOrientMode === "landscape" && photoMediaStream) {
+            setPhotoOrientationMode("portrait", true);
             toast("Kembali ke mode Potret layar penuh.", 1800);
           }
         }
@@ -4500,6 +4694,10 @@
       return;
     }
     if (photoMediaStream) {
+      if (photoOrientMode === "landscape") {
+        setPhotoOrientationMode("portrait");
+        return;
+      }
       stopPhotoCameraStream(true, false);
       return;
     }
@@ -4566,7 +4764,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261230-2-r14").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261230-2-r15").catch(() => {});
     });
   }
 
@@ -4582,9 +4780,9 @@
   registerSw();
 })();
 
-/* === V2-r14 (build 20261230-2-r14): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r15 (build 20261230-2-r15): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261230-2-r14";
+  const BUILD_TAG = "20261230-2-r15";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   window.__SATURN_OFFSCREEN_CACHE__ = {

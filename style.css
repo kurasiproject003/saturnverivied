@@ -2350,3 +2350,138 @@ body.is-video-cam-fs .toast {
   padding: 8px 9px;
   font-size: 0.80rem;
 }
+
+/* =========================================================================
+   V2-r15 (build 20261230-2-r15) — Hybrid Kamera Live Foto & Landscape
+   ========================================================================= */
+.cam-hud-row > .cam-hud-center {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cam-hud-aspect {
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-photo-orient {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #67e8f9;
+  border-color: rgba(103, 232, 249, 0.35);
+  white-space: nowrap;
+}
+
+.btn-photo-orient .orient-icon-port {
+  display: none;
+}
+
+.btn-photo-orient[aria-pressed="true"] {
+  color: #facc15;
+  border-color: rgba(250, 204, 21, 0.45);
+}
+
+.btn-photo-orient[aria-pressed="true"] .orient-icon-land {
+  display: none;
+}
+
+.btn-photo-orient[aria-pressed="true"] .orient-icon-port {
+  display: inline;
+}
+
+.cam-dock-right-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cam-dock-icon-btn.is-native-switch {
+  flex-direction: column;
+  gap: 1px;
+  border-color: rgba(103, 232, 249, 0.38);
+  color: #cffafe;
+}
+
+.cam-dock-icon-btn.is-native-switch:hover,
+.cam-dock-icon-btn.is-native-switch:focus-visible {
+  border-color: rgba(103, 232, 249, 0.8);
+  color: #ecfeff;
+  outline: none;
+}
+
+.cam-dock-icon-btn.is-native-switch:active {
+  background: rgba(6, 182, 212, 0.24);
+  border-color: rgba(103, 232, 249, 0.92);
+}
+
+.cam-dock-mini-label {
+  font: 700 0.55rem/1 var(--font-ui);
+  letter-spacing: 0.03em;
+  color: #cffafe;
+}
+
+.photo-fallback-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.photo-native-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 6px 10px;
+  opacity: 0.92;
+}
+
+@media (max-width: 390px) {
+  .cam-hud-top {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .cam-hud-row {
+    gap: 4px;
+  }
+  .cam-hud-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .cam-hud-center {
+    gap: 4px;
+  }
+  .cam-hud-aspect {
+    padding: 6px 8px;
+    font-size: 0.68rem;
+  }
+  .cam-hud-bottom {
+    padding-left: 16px;
+    padding-right: 16px;
+    gap: 10px;
+  }
+  .cam-dock-icon-btn {
+    width: 42px;
+    height: 42px;
+  }
+  .cam-dock-right-group {
+    gap: 6px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .stage-card.is-fullscreen .cam-hud-center {
+    gap: 4px;
+  }
+  .stage-card.is-fullscreen .cam-dock-right-group {
+    flex-direction: column;
+    gap: 10px;
+  }
+}

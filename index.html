@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261230-2-r14" />
+  <link rel="stylesheet" href="./style.css?v=20261230-2-r15" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="SATURN CAM" />
       <div>
         <h1 class="brand-title">SATURN CAM</h1>
-        <span class="brand-sub">V2 r14</span>
+        <span class="brand-sub">V2 r15</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -108,7 +108,7 @@
       </div>
     </section>
 
-    <!-- VIEW: FOTO (Kamera HP bawaan via tombol Aktifkan Kamera + Overlay singkat otomatis 400ms) -->
+    <!-- VIEW: FOTO (Hybrid: Kamera Live Watermark + Landscape/Potret, cadangan Kamera HP HD/HDR) -->
     <section id="viewPhoto" aria-label="Mode Kamera Foto">
       <input type="file" id="nativeCameraInput" accept="image/*" capture="environment" hidden />
 
@@ -124,7 +124,16 @@
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="flash-bolt" d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/><line class="flash-slash" x1="3" y1="3" x2="21" y2="21"/></svg>
               </button>
             </div>
-            <button type="button" class="cam-hud-aspect" id="btnHudAspect" aria-label="Ubah rasio pratinjau">Penuh</button>
+            <div class="cam-hud-center">
+              <button type="button" class="cam-hud-aspect" id="btnHudAspect" aria-label="Ubah rasio pratinjau">Penuh</button>
+              <button type="button" class="cam-hud-aspect btn-photo-orient" id="btnPhotoOrient" aria-label="Ubah foto ke mode Landscape" title="Ubah ke mode Landscape" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <g class="orient-icon-land"><rect x="2.5" y="6" width="19" height="12" rx="2.2"/><circle cx="18" cy="12" r="0.8" fill="currentColor" stroke="none"/></g>
+                  <g class="orient-icon-port"><rect x="6" y="2.5" width="12" height="19" rx="2.2"/><circle cx="12" cy="18" r="0.8" fill="currentColor" stroke="none"/></g>
+                </svg>
+                <span>Landscape</span>
+              </button>
+            </div>
             <div class="cam-hud-right">
               <button type="button" class="cam-hud-icon-btn cam-hud-flip-btn" id="btnSwitchPhotoFacing" aria-label="Balik Kamera" title="Balik Kamera">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
@@ -148,8 +157,8 @@
         <!-- Viewport pratinjau penuh (edge-to-edge, tidak menutupi watermark) -->
         <div class="photo-stage-viewport" id="photoStageViewport">
           <div class="stage-placeholder" id="photoPlaceholder">
-            <strong>Kamera HP Watermark Siap</strong>
-            Tekan <em>Aktifkan Kamera</em> untuk memotret memakai kamera bawaan HP — watermark otomatis terpasang tanpa popup unduhan, lalu langsung masuk ke Foto Terbaru.
+            <strong>Kamera Live Watermark Siap (Hybrid)</strong>
+            Tekan <em>Aktifkan Kamera</em> untuk membidik dengan watermark tampil langsung (Potret / Landscape), atau gunakan <em>Kamera HP (HD/HDR)</em> untuk resolusi penuh.
           </div>
           <canvas id="photoLiveCanvas" hidden></canvas>
           <canvas id="photoPreviewCanvas" hidden></canvas>
@@ -184,9 +193,15 @@
             </button>
           </div>
           <div class="cam-dock-slot is-right">
-            <button type="button" class="cam-dock-icon-btn is-video-switch" id="btnHudSwitchVideo" aria-label="Pindah ke Mode Rekam Video" title="Mode Rekam Video">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="m16 10 6-3v10l-6-3z"/><circle cx="9" cy="12" r="2" fill="#fb7185" stroke="none"/></svg>
-            </button>
+            <div class="cam-dock-right-group">
+              <button type="button" class="cam-dock-icon-btn is-native-switch" id="btnHudNativePhoto" aria-label="Buka Kamera Bawaan HP (HD/HDR)" title="Kamera Bawaan HP">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span class="cam-dock-mini-label">HP</span>
+              </button>
+              <button type="button" class="cam-dock-icon-btn is-video-switch" id="btnHudSwitchVideo" aria-label="Pindah ke Mode Rekam Video" title="Mode Rekam Video">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="m16 10 6-3v10l-6-3z"/><circle cx="9" cy="12" r="2" fill="#fb7185" stroke="none"/></svg>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -196,6 +211,12 @@
         <button type="button" class="btn-bare mode-switch-btn is-active" data-tab="photo" aria-pressed="true" aria-label="Mode Foto">Foto</button>
         <button type="button" class="btn-primary" id="btnTakePhoto">Aktifkan Kamera</button>
         <button type="button" class="btn-bare mode-switch-btn" data-tab="video" aria-pressed="false" aria-label="Mode Rekam Video">Video</button>
+      </div>
+      <div class="photo-fallback-row" id="photoFallbackRow">
+        <button type="button" class="btn-bare is-cyan photo-native-btn" id="btnNativePhoto" aria-label="Buka Kamera Bawaan HP (Resolusi Penuh / HDR)" title="Pakai kamera bawaan HP untuk resolusi maksimal atau mode malam/HDR">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>Kamera HP (HD/HDR)</span>
+        </button>
       </div>
 
       <!-- Strip Foto Terbaru Diambil (IndexedDB lokal, fallback memori bila IndexedDB gagal) -->
@@ -509,10 +530,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261230-2-r14"></script>
-  <script src="./offline-db.js?v=20261230-2-r14"></script>
-  <script src="./watermark.js?v=20261230-2-r14"></script>
-  <script src="./sync.js?v=20261230-2-r14"></script>
-  <script src="./app.js?v=20261230-2-r14"></script>
+  <script src="./firebase-config.js?v=20261230-2-r15"></script>
+  <script src="./offline-db.js?v=20261230-2-r15"></script>
+  <script src="./watermark.js?v=20261230-2-r15"></script>
+  <script src="./sync.js?v=20261230-2-r15"></script>
+  <script src="./app.js?v=20261230-2-r15"></script>
 </body>
 </html>
