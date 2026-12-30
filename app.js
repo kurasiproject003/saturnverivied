@@ -1,5 +1,10 @@
 /**
- * app.js — Pengendali utama SATURN CAM Offline (V2-r10)
+ * app.js — Pengendali utama SATURN CAM Offline (V2-r11)
+ * Pembaruan V2-r11 (build 20261230-2-r11):
+ * - Penyelarasan tombol Share WA Lightbox (#btnLightboxShareWa) ke gaya teks hijau polos
+ *   .btn-wa-text + ikon SVG WhatsApp tanpa kotak.
+ * - Sinkronisasi tag build ke 20261230-2-r11 (APP_VERSION sync.js & cache SW ikut naik).
+ *
  * Pembaruan V2-r10 (build 20261228-2-r10):
  * - Share WA video langsung (strip ;codecs=... dari MIME agar navigator.canShare/share
  *   menerima file video di Android/ColorOS) + tampilan tombol disamakan persis dengan
@@ -3695,7 +3700,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261228-2-r10").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261230-2-r11").catch(() => {});
     });
   }
 
@@ -3711,9 +3716,9 @@
   registerSw();
 })();
 
-/* === V2-r10 (build 20261228-2-r10): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r11 (build 20261230-2-r11): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261228-2-r10";
+  const BUILD_TAG = "20261230-2-r11";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   window.__SATURN_OFFSCREEN_CACHE__ = {

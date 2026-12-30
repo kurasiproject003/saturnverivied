@@ -1,4 +1,4 @@
-/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r10) */
+/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r11) */
 :root {
   --bg-deep: #04161a;
   --bg-surface: #072227;
@@ -2003,6 +2003,19 @@ body.is-video-cam-fs .toast {
 }
 
 .video-result-actions .btn-wa-text {
+  padding: 6px 4px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+/* =========================================================================
+   V2 r11 (build 20261230-2-r11) — Penyelarasan Share WA Lightbox Polos
+   ========================================================================= */
+.lightbox-action-group {
+  gap: 10px 14px;
+}
+
+.lightbox-action-group .btn-wa-text {
   padding: 6px 4px;
   font-size: 0.85rem;
   white-space: nowrap;

@@ -1,8 +1,10 @@
 /**
  * sync.js — Sinkronisasi otomatis kode asli WDH ke Firestore (monitoring-db057)
- * Versi: V2-r6 (20261228-2-r6)
+ * Versi: V2-r11 (20261230-2-r11)
  * Koleksi tujuan: photo_verifications (tanpa upload Google Drive).
  *
+ * Pembaruan V2-r11:
+ * - Sinkronisasi APP_VERSION ke V2-r11 (skema Firestore & rules tetap identik dengan V1-r9).
  * Pembaruan V2-r6:
  * - Sinkronisasi APP_VERSION ke V2-r6 (skema Firestore & rules tetap identik dengan V1-r9).
  * Pembaruan V2-r5:
@@ -28,7 +30,7 @@
   const FIREBASE_VERSION = "10.14.1";
   const CDN_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
   const GUEST_DEVICE_KEY = "wdh_saturn_guest_device_id_v1";
-  const APP_VERSION = "V2-r6";
+  const APP_VERSION = "V2-r11";
 
   let sdkPromise = null;
   let initialized = false;
