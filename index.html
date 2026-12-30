@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261230-2-r13" />
+  <link rel="stylesheet" href="./style.css?v=20261230-2-r14" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="SATURN CAM" />
       <div>
         <h1 class="brand-title">SATURN CAM</h1>
-        <span class="brand-sub">V2 r13</span>
+        <span class="brand-sub">V2 r14</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -338,12 +338,79 @@
       </div>
 
       <div class="toggle-line">
-        <label for="toggleShowTopLogo">Tampilkan Logo InKes di Atas Judul</label>
-        <input type="checkbox" id="toggleShowTopLogo" checked />
+        <label for="toggleShowTopLogo">Tampilkan Logo di Atas Judul</label>
+        <input type="checkbox" id="toggleShowTopLogo" />
+      </div>
+      <div class="field logo-hybrid-block">
+        <div class="logo-preview-wrap">
+          <div class="logo-preview-box is-empty" id="topLogoPreviewBox" aria-live="polite">
+            <img id="topLogoPreviewImg" class="logo-preview-img" alt="Pratinjau logo watermark" hidden />
+            <span class="logo-preview-empty" id="topLogoPreviewEmpty">Kosong</span>
+          </div>
+          <div class="logo-preview-info">
+            <strong class="logo-preview-title" id="topLogoPreviewLabel">Belum ada logo dipilih</strong>
+            <span class="logo-preview-meta" id="topLogoPreviewMeta">Default pengguna baru kosong (tanpa logo di atas judul).</span>
+            <div class="logo-action-links">
+              <button type="button" class="btn-bare is-cyan" id="btnUploadTopLogo">Upload Galeri</button>
+              <button type="button" class="btn-bare is-gold" id="btnPasteTopLogo">Tempel</button>
+              <button type="button" class="btn-bare is-muted-action" id="btnClearTopLogo" disabled>Hapus</button>
+            </div>
+          </div>
+        </div>
+        <input
+          type="file"
+          id="inputUploadTopLogo"
+          accept="image/png,image/webp,image/jpeg,image/gif,image/svg+xml,image/*"
+          hidden
+        />
+        <label for="inputTopLogoSearch">Cari Logo Online (Di Dalam Aplikasi)</label>
+        <div class="nearby-search-row">
+          <input
+            type="text"
+            id="inputTopLogoSearch"
+            placeholder="Nama instansi/logo atau tempel URL gambar"
+            autocomplete="off"
+          />
+          <button type="button" class="btn-bare is-gold" id="btnSearchTopLogo">Cari Logo</button>
+        </div>
+        <div class="logo-search-helpers">
+          <span class="readonly-hint">Wikimedia &amp; Wikipedia tampil di sini • Google memblokir embed iframe</span>
+          <button type="button" class="btn-bare is-cyan logo-google-ext-btn" id="btnOpenGoogleLogoSearch">Google Images ↗</button>
+        </div>
+        <div class="nearby-status" id="topLogoSearchStatus" hidden></div>
+        <button
+          type="button"
+          class="btn-bare nearby-results-toggle"
+          id="btnToggleTopLogoResults"
+          aria-expanded="false"
+          aria-controls="topLogoSearchResults"
+          hidden
+        >
+          <span class="nearby-results-toggle-label" id="topLogoResultsToggleLabel">Hasil Logo (0)</span>
+          <span class="nearby-results-chevron" aria-hidden="true">▾</span>
+        </button>
+        <div
+          class="logo-search-grid"
+          id="topLogoSearchResults"
+          role="listbox"
+          aria-label="Hasil pencarian logo"
+          hidden
+        ></div>
+        <details class="logo-api-details" id="googleLogoApiDetails">
+          <summary>Opsi Google API (Custom Search)</summary>
+          <div class="logo-api-fields">
+            <input type="text" id="inputGoogleCseKey" placeholder="Google API Key (opsional)" autocomplete="off" spellcheck="false" />
+            <input type="text" id="inputGoogleCseCx" placeholder="Search Engine ID / CX (opsional)" autocomplete="off" spellcheck="false" />
+            <div class="readonly-meta-row">
+              <span class="readonly-hint">Disimpan lokal di perangkat. Jika diisi, hasil Google Images tampil langsung di grid atas.</span>
+              <button type="button" class="btn-bare is-muted-action" id="btnClearGoogleApi">Reset</button>
+            </div>
+          </div>
+        </details>
       </div>
       <div class="slider-row">
         <div class="slider-row-head">
-          <span>Skala Logo InKes</span>
+          <span>Skala Logo</span>
           <strong id="topLogoScaleVal">100%</strong>
         </div>
         <input type="range" id="topLogoScaleRange" min="50" max="150" step="1" value="100" />
@@ -442,10 +509,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261230-2-r13"></script>
-  <script src="./offline-db.js?v=20261230-2-r13"></script>
-  <script src="./watermark.js?v=20261230-2-r13"></script>
-  <script src="./sync.js?v=20261230-2-r13"></script>
-  <script src="./app.js?v=20261230-2-r13"></script>
+  <script src="./firebase-config.js?v=20261230-2-r14"></script>
+  <script src="./offline-db.js?v=20261230-2-r14"></script>
+  <script src="./watermark.js?v=20261230-2-r14"></script>
+  <script src="./sync.js?v=20261230-2-r14"></script>
+  <script src="./app.js?v=20261230-2-r14"></script>
 </body>
 </html>

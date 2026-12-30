@@ -1,6 +1,14 @@
 /**
- * app.js — Pengendali utama SATURN CAM Offline (V2-r13)
- * Pembaruan V2-r13 (build 20261230-2-r13):
+ * app.js — Pengendali utama SATURN CAM Offline (V2-r14)
+ * Pembaruan V2-r14 (build 20261230-2-r14):
+ * - Mode hybrid logo di atas judul: Upload Galeri/Storage (resize maks 512px,
+ *   transparansi terjaga, 100% offline), Tempel clipboard, dan Hapus.
+ * - Pencarian logo online langsung di dalam aplikasi (Wikimedia Commons +
+ *   Wikipedia Indonesia tanpa API key, serta opsi Google Custom Search API),
+ *   auto-import URL gambar langsung, dan pintasan Google Images.
+ * - Default pengguna baru kosong (`wdh_wm_show_top_logo_v3` = false,
+ *   `wdh_wm_custom_top_logo_v2` = "") tanpa fallback ke logo InKes.
+ * Pembaruan sebelumnya V2-r13 (build 20261230-2-r13):
  * - Kolom alamat (#inputCustomAddress) dan koordinat GPS (#inputCustomCoords)
  *   dikunci readonly (tanpa keyboard/edit manual); hanya bisa diisi lewat
  *   Cari Alamat Terdekat, Ambil GPS, atau dikosongkan dengan tombol Kosongkan.
@@ -49,7 +57,8 @@
     customAddress: "wdh_wm_custom_address_v1",
     customCoords: "wdh_wm_custom_coords_v1",
     customArea: "wdh_wm_custom_area_v1",
-    showTopLogo: "wdh_wm_show_top_logo_v2",
+    showTopLogo: "wdh_wm_show_top_logo_v3",
+    customTopLogo: "wdh_wm_custom_top_logo_v2",
     topLogoScale: "wdh_wm_top_logo_scale_v1"
   };
 
@@ -104,7 +113,8 @@
           helmetAlpha: 0,
           cardScale: core.getCardScale(),
           headerTitle: core.getHeaderTitle(),
-          showTopLogo: typeof core.getShowTopLogo === "function" ? core.getShowTopLogo() : true,
+          showTopLogo: typeof core.getShowTopLogo === "function" ? core.getShowTopLogo() : false,
+          customTopLogo: typeof core.getCustomTopLogo === "function" ? core.getCustomTopLogo() : "",
           topLogoScale: typeof core.getTopLogoScale === "function" ? core.getTopLogoScale() : 1.0,
           topLogoAlpha: 1,
           showAddress: core.getShowAddress(),
@@ -122,6 +132,10 @@
         if (patch.headerTitle !== undefined) core.setHeaderTitle(patch.headerTitle);
         if (patch.panelAlpha !== undefined && typeof core.setPanelAlpha === "function") core.setPanelAlpha(0);
         if (patch.cardScale !== undefined) core.setCardScale(patch.cardScale);
+        if (patch.customTopLogo !== undefined && typeof core.setCustomTopLogo === "function") {
+          core.setCustomTopLogo(patch.customTopLogo);
+          if (cachedLogos) cachedLogos.topLogo = null;
+        }
         if (patch.showTopLogo !== undefined && typeof core.setShowTopLogo === "function") core.setShowTopLogo(Boolean(patch.showTopLogo));
         if (patch.topLogoScale !== undefined && typeof core.setTopLogoScale === "function") core.setTopLogoScale(patch.topLogoScale);
         if (patch.showAddress !== undefined) core.setShowAddress(patch.showAddress);
@@ -139,9 +153,12 @@
         }
       },
       ensureBrandAssets: () => loadAllLogos(),
-      ensureCustomTopLogoLoaded: () => {
-        if (cachedLogos && cachedLogos.inkes) return Promise.resolve(cachedLogos.inkes);
-        return loadAllLogos().then(() => (typeof core.ensureCustomTopLogoLoaded === "function" ? core.ensureCustomTopLogoLoaded() : null));
+      ensureCustomTopLogoLoaded: (forceReload) => {
+        if (typeof core.ensureCustomTopLogoLoaded !== "function") return Promise.resolve(null);
+        return core.ensureCustomTopLogoLoaded(forceReload).then((img) => {
+          if (cachedLogos) cachedLogos.topLogo = img || null;
+          return img || null;
+        });
       },
       generateVerifyCode: (date) => core.generateVerifyCode(date),
       getWibParts: (date) => {
@@ -303,6 +320,26 @@
     cardScaleRange: $("cardScaleRange"),
     cardScaleVal: $("cardScaleVal"),
     toggleShowTopLogo: $("toggleShowTopLogo"),
+    topLogoPreviewBox: $("topLogoPreviewBox"),
+    topLogoPreviewImg: $("topLogoPreviewImg"),
+    topLogoPreviewEmpty: $("topLogoPreviewEmpty"),
+    topLogoPreviewLabel: $("topLogoPreviewLabel"),
+    topLogoPreviewMeta: $("topLogoPreviewMeta"),
+    btnUploadTopLogo: $("btnUploadTopLogo"),
+    btnPasteTopLogo: $("btnPasteTopLogo"),
+    btnClearTopLogo: $("btnClearTopLogo"),
+    inputUploadTopLogo: $("inputUploadTopLogo"),
+    inputTopLogoSearch: $("inputTopLogoSearch"),
+    btnSearchTopLogo: $("btnSearchTopLogo"),
+    btnOpenGoogleLogoSearch: $("btnOpenGoogleLogoSearch"),
+    topLogoSearchStatus: $("topLogoSearchStatus"),
+    btnToggleTopLogoResults: $("btnToggleTopLogoResults"),
+    topLogoResultsToggleLabel: $("topLogoResultsToggleLabel"),
+    topLogoSearchResults: $("topLogoSearchResults"),
+    googleLogoApiDetails: $("googleLogoApiDetails"),
+    inputGoogleCseKey: $("inputGoogleCseKey"),
+    inputGoogleCseCx: $("inputGoogleCseCx"),
+    btnClearGoogleApi: $("btnClearGoogleApi"),
     topLogoScaleRange: $("topLogoScaleRange"),
     topLogoScaleVal: $("topLogoScaleVal"),
     toggleShowAddress: $("toggleShowAddress"),
@@ -409,6 +446,12 @@
   let activeSettingsSnapshot = null;
   let lockedCustomAddress = "";
   let lockedCustomCoords = "";
+  const GCSE_KEY_STORAGE = "wdh_saturn_gcse_key_v1";
+  const GCSE_CX_STORAGE = "wdh_saturn_gcse_cx_v1";
+  const MAX_LOGO_FILE_BYTES = 15 * 1024 * 1024;
+  let draftTopLogoDataUrl = "";
+  let draftTopLogoSourceLabel = "";
+  let logoSearchSeq = 0;
   let recentObjectUrls = [];
   const recentUrlByCode = new Map();
   const preloadedUrlSet = new Set();
@@ -2760,6 +2803,603 @@
     });
   }
 
+  // ---------------- Mode Hybrid Logo (V2-r14) ----------------
+  function estimateDataUrlBytes(dataUrl) {
+    const s = String(dataUrl || "");
+    const comma = s.indexOf(",");
+    if (comma < 0) return 0;
+    const b64 = s.slice(comma + 1);
+    const pad = b64.endsWith("==") ? 2 : (b64.endsWith("=") ? 1 : 0);
+    return Math.max(0, Math.floor((b64.length * 3) / 4) - pad);
+  }
+
+  function formatBytesCompact(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function renderTopLogoPreview() {
+    const hasLogo = Boolean(draftTopLogoDataUrl);
+    if (el.topLogoPreviewBox) {
+      el.topLogoPreviewBox.classList.toggle("is-empty", !hasLogo);
+    }
+    if (el.topLogoPreviewImg) {
+      if (hasLogo) {
+        el.topLogoPreviewImg.src = draftTopLogoDataUrl;
+        el.topLogoPreviewImg.hidden = false;
+      } else {
+        el.topLogoPreviewImg.removeAttribute("src");
+        el.topLogoPreviewImg.hidden = true;
+      }
+    }
+    if (el.topLogoPreviewEmpty) {
+      el.topLogoPreviewEmpty.hidden = hasLogo;
+    }
+    if (el.btnClearTopLogo) {
+      el.btnClearTopLogo.disabled = !hasLogo;
+    }
+    if (el.topLogoPreviewLabel) {
+      el.topLogoPreviewLabel.textContent = hasLogo
+        ? (draftTopLogoSourceLabel || "Logo kustom siap dipakai")
+        : "Belum ada logo dipilih";
+    }
+    if (el.topLogoPreviewMeta) {
+      if (hasLogo) {
+        const sz = formatBytesCompact(estimateDataUrlBytes(draftTopLogoDataUrl));
+        el.topLogoPreviewMeta.textContent = el.toggleShowTopLogo && el.toggleShowTopLogo.checked
+          ? `Tersimpan offline (~${sz}) • Aktif di atas judul`
+          : `Tersimpan offline (~${sz}) • Nonaktif (centang sakelar untuk menampilkan)`;
+      } else {
+        el.topLogoPreviewMeta.textContent = "Default pengguna baru kosong (tanpa logo di atas judul).";
+      }
+    }
+  }
+
+  function setLogoSearchStatus(msg, isError = false) {
+    if (!el.topLogoSearchStatus) return;
+    el.topLogoSearchStatus.textContent = msg || "";
+    el.topLogoSearchStatus.hidden = !msg;
+    el.topLogoSearchStatus.classList.toggle("is-error", Boolean(isError));
+  }
+
+  function setLogoResultsExpanded(expanded) {
+    const hasItems = Boolean(
+      el.topLogoSearchResults && el.topLogoSearchResults.childElementCount > 0
+    );
+    const isOpen = Boolean(expanded && hasItems);
+    if (el.topLogoSearchResults) {
+      el.topLogoSearchResults.hidden = !isOpen;
+    }
+    if (el.btnToggleTopLogoResults) {
+      el.btnToggleTopLogoResults.hidden = !hasItems;
+      el.btnToggleTopLogoResults.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+  }
+
+  function applyDraftTopLogo(dataUrl, sourceLabel) {
+    draftTopLogoDataUrl = String(dataUrl || "").trim();
+    draftTopLogoSourceLabel = draftTopLogoDataUrl ? String(sourceLabel || "Logo kustom") : "";
+    if (el.toggleShowTopLogo) {
+      el.toggleShowTopLogo.checked = Boolean(draftTopLogoDataUrl);
+    }
+    renderTopLogoPreview();
+  }
+
+  function isQuotaError(err) {
+    if (!err) return false;
+    return err.name === "QuotaExceededError" ||
+      err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+      err.code === 22 ||
+      err.code === 1014 ||
+      /quota/i.test(String(err.message || ""));
+  }
+
+  function encodeImageToLogoDataUrl(img, maxDim = 512, quality = 0.92) {
+    let nw = Number(img.naturalWidth || img.width || 0);
+    let nh = Number(img.naturalHeight || img.height || 0);
+    if (!nw || !nh) {
+      nw = maxDim;
+      nh = maxDim;
+    }
+    const maxSide = Math.max(nw, nh);
+    const scale = maxSide > maxDim ? (maxDim / maxSide) : 1;
+    const outW = Math.max(1, Math.round(nw * scale));
+    const outH = Math.max(1, Math.round(nh * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas tidak tersedia.");
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.imageSmoothingEnabled = true;
+    if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, outW, outH);
+    let webpUrl = "";
+    try {
+      const candidate = canvas.toDataURL("image/webp", quality);
+      if (candidate && candidate.startsWith("data:image/webp")) {
+        webpUrl = candidate;
+      }
+    } catch (_) {}
+    let pngUrl = "";
+    try {
+      pngUrl = canvas.toDataURL("image/png");
+    } catch (err) {
+      if (!webpUrl) throw new Error("Gambar diblokir keamanan browser (CORS).");
+    }
+    if (webpUrl && pngUrl) {
+      return webpUrl.length <= pngUrl.length ? webpUrl : pngUrl;
+    }
+    return webpUrl || pngUrl;
+  }
+
+  function loadImageElement(src, opts = {}) {
+    const timeoutMs = opts.timeoutMs || 10000;
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = "async";
+      if (opts.cors) {
+        img.crossOrigin = "anonymous";
+        img.referrerPolicy = "no-referrer";
+      }
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error("Waktu muat gambar habis."));
+        }
+      }, timeoutMs);
+      img.onload = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(img);
+      };
+      img.onerror = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error("Gambar gagal dimuat."));
+      };
+      img.src = src;
+    });
+  }
+
+  function readBlobAsDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Gagal membaca berkas gambar."));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function downscaleLogoDataUrl(dataUrl, maxDim = 512, quality = 0.92) {
+    const img = await loadImageElement(dataUrl, { timeoutMs: 10000 });
+    return encodeImageToLogoDataUrl(img, maxDim, quality);
+  }
+
+  async function blobToLogoDataUrl(blob, maxDim = 512) {
+    if (!blob) throw new Error("Berkas gambar kosong.");
+    if (blob.size > MAX_LOGO_FILE_BYTES) {
+      throw new Error("Ukuran gambar terlalu besar (maks. 15 MB).");
+    }
+    const mime = String(blob.type || "").toLowerCase();
+    if (mime.includes("svg")) {
+      const svgDataUrl = await readBlobAsDataUrl(blob);
+      return await downscaleLogoDataUrl(svgDataUrl, maxDim, 0.92);
+    }
+    const objUrl = URL.createObjectURL(blob);
+    try {
+      const img = await loadImageElement(objUrl, { timeoutMs: 10000 });
+      return encodeImageToLogoDataUrl(img, maxDim, 0.92);
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
+  async function tryFetchCorsLogo(url) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 11000) : null;
+    try {
+      const resp = await fetch(url, {
+        mode: "cors",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const ctype = String(resp.headers.get("content-type") || "").toLowerCase();
+      const blob = await resp.blob();
+      const blobType = String(blob.type || ctype || "").toLowerCase();
+      if (blobType && !blobType.startsWith("image/") && !blobType.includes("octet-stream")) {
+        throw new Error("URL bukan berkas gambar.");
+      }
+      return await blobToLogoDataUrl(blob, 512);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function importRemoteLogoUrl(url, fallbackUrl = "") {
+    const clean = String(url || "").trim();
+    if (!clean) throw new Error("URL gambar kosong.");
+    if (/^data:image\//i.test(clean)) {
+      return await downscaleLogoDataUrl(clean, 512, 0.92);
+    }
+    if (!/^https?:\/\//i.test(clean)) {
+      throw new Error("URL harus diawali https:// atau http://.");
+    }
+    const candidates = [clean];
+    const fb = String(fallbackUrl || "").trim();
+    if (fb && fb !== clean && /^https?:\/\//i.test(fb)) {
+      candidates.push(fb);
+    }
+    let lastErr = null;
+    for (const candidate of candidates) {
+      try {
+        return await tryFetchCorsLogo(candidate);
+      } catch (e1) {
+        lastErr = e1;
+        try {
+          const img = await loadImageElement(candidate, { cors: true, timeoutMs: 10000 });
+          return encodeImageToLogoDataUrl(img, 512, 0.92);
+        } catch (e2) {
+          lastErr = e2 || e1;
+        }
+      }
+    }
+    throw new Error(
+      lastErr && /bukan berkas gambar/i.test(lastErr.message)
+        ? lastErr.message
+        : "Situs gambar memblokir akses langsung (CORS). Buka di Google Images, simpan gambar, lalu gunakan Upload Galeri."
+    );
+  }
+
+  function clearLogoGridSelection() {
+    if (!el.topLogoSearchResults) return;
+    el.topLogoSearchResults.querySelectorAll(".logo-result-tile.is-selected").forEach((n) => {
+      n.classList.remove("is-selected");
+      n.setAttribute("aria-selected", "false");
+    });
+  }
+
+  async function handleUploadLogoFile(file) {
+    if (!file) return;
+    const okMime = /^image\//i.test(file.type || "");
+    const okExt = /\.(png|webp|jpe?g|gif|svg|bmp)$/i.test(file.name || "");
+    if (!okMime && !okExt) {
+      toast("Pilih berkas gambar (PNG, WebP, JPG, GIF, atau SVG).");
+      setLogoSearchStatus("Berkas bukan gambar yang didukung.", true);
+      return;
+    }
+    setLogoSearchStatus("Memproses logo dari galeri…");
+    try {
+      const dataUrl = await blobToLogoDataUrl(file, 512);
+      clearLogoGridSelection();
+      applyDraftTopLogo(dataUrl, `Galeri: ${file.name || "gambar"}`);
+      setLogoSearchStatus("Logo dimuat dari galeri (offline-ready). Tekan Terapkan untuk menyimpan.");
+      toast("Logo dipasang ke pratinjau. Tekan Terapkan.", 2200);
+    } catch (err) {
+      const msg = err && err.message ? err.message : "Gagal memproses gambar.";
+      setLogoSearchStatus(msg, true);
+      toast(msg, 3000);
+    } finally {
+      if (el.inputUploadTopLogo) el.inputUploadTopLogo.value = "";
+    }
+  }
+
+  async function handlePasteTopLogo() {
+    if (!navigator.clipboard) {
+      setLogoSearchStatus("Clipboard tidak didukung browser ini. Gunakan Upload Galeri atau tempel URL ke kolom pencarian.", true);
+      toast("Clipboard tidak tersedia.");
+      return;
+    }
+    setLogoSearchStatus("Membaca clipboard…");
+    try {
+      if (typeof navigator.clipboard.read === "function") {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imgType = (item.types || []).find((t) => /^image\//i.test(t));
+          if (imgType) {
+            const blob = await item.getType(imgType);
+            const dataUrl = await blobToLogoDataUrl(blob, 512);
+            clearLogoGridSelection();
+            applyDraftTopLogo(dataUrl, "Clipboard (gambar)");
+            setLogoSearchStatus("Gambar dari clipboard dipasang. Tekan Terapkan untuk menyimpan.");
+            toast("Logo dari clipboard siap. Tekan Terapkan.", 2200);
+            return;
+          }
+        }
+      }
+    } catch (_) {}
+    try {
+      if (typeof navigator.clipboard.readText === "function") {
+        const txt = String(await navigator.clipboard.readText() || "").trim();
+        if (/^(https?:\/\/|data:image\/)/i.test(txt)) {
+          if (el.inputTopLogoSearch && /^https?:\/\//i.test(txt)) {
+            el.inputTopLogoSearch.value = txt;
+          }
+          setLogoSearchStatus("Mengunduh gambar dari URL clipboard…");
+          const dataUrl = await importRemoteLogoUrl(txt);
+          clearLogoGridSelection();
+          applyDraftTopLogo(dataUrl, "URL Clipboard");
+          setLogoSearchStatus("Logo dari URL clipboard dipasang. Tekan Terapkan untuk menyimpan.");
+          toast("Logo dari URL siap. Tekan Terapkan.", 2200);
+          return;
+        }
+      }
+    } catch (_) {}
+    setLogoSearchStatus("Tidak ada gambar/URL di clipboard (atau izin ditolak). Salin gambar/link lalu coba lagi, atau gunakan Upload Galeri.", true);
+    toast("Tidak ada gambar/URL di clipboard.", 2800);
+  }
+
+  function cleanLogoTitle(rawTitle) {
+    return String(rawTitle || "")
+      .replace(/^File:/i, "")
+      .replace(/\.(png|webp|jpe?g|svg|gif)$/i, "")
+      .replace(/[_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function saveGoogleApiConfig() {
+    try {
+      const key = el.inputGoogleCseKey ? el.inputGoogleCseKey.value.trim() : "";
+      const cx = el.inputGoogleCseCx ? el.inputGoogleCseCx.value.trim() : "";
+      if (key) localStorage.setItem(GCSE_KEY_STORAGE, key);
+      else localStorage.removeItem(GCSE_KEY_STORAGE);
+      if (cx) localStorage.setItem(GCSE_CX_STORAGE, cx);
+      else localStorage.removeItem(GCSE_CX_STORAGE);
+    } catch (_) {}
+  }
+
+  async function searchGoogleCseLogos(query, apiKey, cx) {
+    const q = /\b(logo|lambang|emblem|ikon|icon)\b/i.test(query) ? query : `${query} logo`;
+    const url = `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(apiKey)}&cx=${encodeURIComponent(cx)}&searchType=image&num=8&safe=active&q=${encodeURIComponent(q)}`;
+    const json = await fetchJsonWithTimeout(url, 9000);
+    if (json && json.error && json.error.message) {
+      throw new Error(json.error.message);
+    }
+    const items = Array.isArray(json && json.items) ? json.items : [];
+    return items
+      .filter((it) => it && it.link && /^https?:\/\//i.test(it.link))
+      .map((it) => ({
+        title: String(it.title || query).trim(),
+        url: it.link,
+        thumbUrl: (it.image && it.image.thumbnailLink) ? it.image.thumbnailLink : it.link,
+        fallbackUrl: (it.image && it.image.thumbnailLink) ? it.image.thumbnailLink : "",
+        source: "Google",
+        score: 100
+      }));
+  }
+
+  async function searchWikimediaCommonsLogos(query) {
+    const q = /\b(logo|lambang|emblem|seal|ikon|icon|coat of arms)\b/i.test(query)
+      ? query
+      : `${query} logo`;
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=${encodeURIComponent(q)}&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=512&format=json&origin=*`;
+    const json = await fetchJsonWithTimeout(url, 9000);
+    const pages = json && json.query && json.query.pages ? Object.values(json.query.pages) : [];
+    const allowedMime = new Set(["image/png", "image/webp", "image/svg+xml", "image/jpeg", "image/gif"]);
+    const results = [];
+    for (const p of pages) {
+      const info = p && Array.isArray(p.imageinfo) ? p.imageinfo[0] : null;
+      if (!info || !allowedMime.has(String(info.mime || "").toLowerCase())) continue;
+      const isSvg = info.mime === "image/svg+xml";
+      const dlUrl = isSvg ? (info.thumburl || "") : (info.thumburl || info.url || "");
+      const thumbUrl = info.thumburl || dlUrl;
+      if (!dlUrl || !/^https?:\/\//i.test(dlUrl)) continue;
+      const titleClean = cleanLogoTitle(p.title);
+      let score = 50;
+      if (/\b(logo|lambang|emblem|seal|badge|icon|ikon|coat)\b/i.test(titleClean)) score += 25;
+      if (isSvg || info.mime === "image/png" || info.mime === "image/webp") score += 10;
+      results.push({
+        title: titleClean || query,
+        url: dlUrl,
+        thumbUrl,
+        fallbackUrl: (!isSvg && info.url && info.url !== dlUrl) ? info.url : "",
+        source: "Wikimedia",
+        score
+      });
+    }
+    return results;
+  }
+
+  async function searchWikipediaIdLogos(query) {
+    const url = `https://id.wikipedia.org/w/api.php?action=query&generator=search&gsrnamespace=0&gsrlimit=6&gsrsearch=${encodeURIComponent(query)}&prop=pageimages&piprop=thumbnail|original&pithumbsize=480&format=json&origin=*`;
+    const json = await fetchJsonWithTimeout(url, 9000);
+    const pages = json && json.query && json.query.pages ? Object.values(json.query.pages) : [];
+    const results = [];
+    for (const p of pages) {
+      const thumb = p && p.thumbnail && p.thumbnail.source ? p.thumbnail.source : "";
+      const orig = p && p.original && p.original.source ? p.original.source : "";
+      const chosen = thumb || orig;
+      if (!chosen || !/^https?:\/\//i.test(chosen)) continue;
+      const srcStr = `${chosen} ${orig}`;
+      const looksLogo = /\b(logo|lambang|seal|emblem|coat|badge|panji|makara|simbol|crest)\b/i.test(srcStr);
+      const isAlphaFmt = /\.(svg|png|webp)(\?|$)/i.test(srcStr);
+      results.push({
+        title: String(p.title || query).trim(),
+        url: chosen,
+        thumbUrl: thumb || chosen,
+        fallbackUrl: (orig && orig !== chosen) ? orig : "",
+        source: "Wikipedia",
+        score: (looksLogo ? 70 : 30) + (isAlphaFmt ? 12 : 0)
+      });
+    }
+    return results;
+  }
+
+  function renderLogoSearchResults(items) {
+    if (!el.topLogoSearchResults) return;
+    el.topLogoSearchResults.innerHTML = "";
+    if (!items.length) {
+      if (el.topLogoResultsToggleLabel) el.topLogoResultsToggleLabel.textContent = "Hasil Logo (0)";
+      setLogoResultsExpanded(false);
+      return;
+    }
+    for (const item of items) {
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "logo-result-tile";
+      tile.setAttribute("role", "option");
+      tile.setAttribute("aria-selected", "false");
+      tile.title = `${item.source}: ${item.title}`;
+
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "logo-result-thumb";
+      const img = document.createElement("img");
+      img.src = item.thumbUrl || item.url;
+      img.alt = item.title;
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.onerror = () => {
+        tile.remove();
+        const remain = el.topLogoSearchResults ? el.topLogoSearchResults.childElementCount : 0;
+        if (el.topLogoResultsToggleLabel) {
+          el.topLogoResultsToggleLabel.textContent = `Hasil Logo (${remain})`;
+        }
+        if (remain === 0) setLogoResultsExpanded(false);
+      };
+      thumbWrap.appendChild(img);
+
+      const srcBadge = document.createElement("span");
+      srcBadge.className = "logo-result-src";
+      srcBadge.textContent = item.source;
+
+      const label = document.createElement("span");
+      label.className = "logo-result-title";
+      label.textContent = item.title;
+
+      tile.appendChild(thumbWrap);
+      tile.appendChild(srcBadge);
+      tile.appendChild(label);
+
+      tile.addEventListener("click", async () => {
+        tile.classList.add("is-loading");
+        setLogoSearchStatus(`Memuat logo "${item.title}" untuk penyimpanan offline…`);
+        try {
+          const dataUrl = await importRemoteLogoUrl(item.url, item.fallbackUrl || "");
+          clearLogoGridSelection();
+          tile.classList.add("is-selected");
+          tile.setAttribute("aria-selected", "true");
+          applyDraftTopLogo(dataUrl, `${item.source}: ${item.title}`);
+          setLogoResultsExpanded(false);
+          setLogoSearchStatus(`Logo "${item.title}" dipasang (offline-ready). Tekan Terapkan untuk menyimpan.`);
+          toast("Logo dipasang ke pratinjau. Tekan Terapkan.", 2200);
+        } catch (err) {
+          const msg = err && err.message ? err.message : "Gagal memuat logo.";
+          setLogoSearchStatus(msg, true);
+          toast(msg, 3200);
+        } finally {
+          tile.classList.remove("is-loading");
+        }
+      });
+
+      el.topLogoSearchResults.appendChild(tile);
+    }
+    if (el.topLogoResultsToggleLabel) {
+      el.topLogoResultsToggleLabel.textContent = `Hasil Logo (${items.length})`;
+    }
+    setLogoResultsExpanded(true);
+  }
+
+  async function findOnlineLogos() {
+    const raw = el.inputTopLogoSearch ? el.inputTopLogoSearch.value.trim() : "";
+    if (!raw) {
+      setLogoSearchStatus("Ketik nama instansi/logo atau tempel URL gambar terlebih dahulu.", true);
+      return;
+    }
+    if (/^(https?:\/\/|data:image\/)/i.test(raw)) {
+      if (el.btnSearchTopLogo) el.btnSearchTopLogo.disabled = true;
+      setLogoSearchStatus("Mengimpor gambar dari URL…");
+      try {
+        const dataUrl = await importRemoteLogoUrl(raw);
+        clearLogoGridSelection();
+        applyDraftTopLogo(dataUrl, "URL Langsung");
+        setLogoSearchStatus("Logo dari URL berhasil dipasang (offline-ready). Tekan Terapkan untuk menyimpan.");
+        toast("Logo dipasang ke pratinjau. Tekan Terapkan.", 2200);
+      } catch (err) {
+        const msg = err && err.message ? err.message : "Gagal mengimpor URL.";
+        setLogoSearchStatus(msg, true);
+        toast(msg, 3200);
+      } finally {
+        if (el.btnSearchTopLogo) el.btnSearchTopLogo.disabled = false;
+      }
+      return;
+    }
+    if (!navigator.onLine) {
+      renderLogoSearchResults([]);
+      setLogoSearchStatus("Perangkat sedang offline — sambungkan internet untuk mencari, atau gunakan Upload Galeri.", true);
+      return;
+    }
+
+    saveGoogleApiConfig();
+    const apiKey = el.inputGoogleCseKey ? el.inputGoogleCseKey.value.trim() : "";
+    const cx = el.inputGoogleCseCx ? el.inputGoogleCseCx.value.trim() : "";
+    const hasGoogleApi = Boolean(apiKey && cx);
+
+    const seq = ++logoSearchSeq;
+    if (el.btnSearchTopLogo) el.btnSearchTopLogo.disabled = true;
+    setLogoSearchStatus(hasGoogleApi ? "Mencari di Google Images, Wikimedia & Wikipedia…" : "Mencari logo di Wikimedia & Wikipedia…");
+
+    try {
+      const tasks = [
+        hasGoogleApi ? searchGoogleCseLogos(raw, apiKey, cx) : Promise.resolve([]),
+        searchWikimediaCommonsLogos(raw),
+        searchWikipediaIdLogos(raw)
+      ];
+      const [gRes, wmRes, wpRes] = await Promise.allSettled(tasks);
+      if (seq !== logoSearchSeq) return;
+
+      const googleNote = (hasGoogleApi && gRes.status === "rejected")
+        ? `Google API dilewati (${(gRes.reason && gRes.reason.message) || "gagal"}). `
+        : "";
+      const merged = [];
+      if (gRes.status === "fulfilled") merged.push(...gRes.value);
+      if (wmRes.status === "fulfilled") merged.push(...wmRes.value);
+      if (wpRes.status === "fulfilled") merged.push(...wpRes.value);
+
+      const seen = new Set();
+      const unique = [];
+      for (const it of merged) {
+        const key = String(it.url || "").toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        unique.push(it);
+      }
+      unique.sort((a, b) => (b.score || 0) - (a.score || 0));
+      const finalList = unique.slice(0, 14);
+
+      renderLogoSearchResults(finalList);
+      if (!finalList.length) {
+        setLogoSearchStatus(`${googleNote}Logo tidak ditemukan. Coba kata kunci lain atau ketuk Google Images ↗ lalu Tempel / Upload Galeri.`, true);
+      } else {
+        setLogoSearchStatus(`${googleNote}Ditemukan ${finalList.length} logo. Ketuk salah satu untuk dipasang ke pratinjau.`);
+      }
+    } catch (err) {
+      if (seq !== logoSearchSeq) return;
+      const msg = err && err.message ? err.message : "gagal";
+      setLogoSearchStatus(`Pencarian logo gagal (${msg}). Gunakan Upload Galeri atau Google Images ↗.`, true);
+    } finally {
+      if (seq === logoSearchSeq && el.btnSearchTopLogo) {
+        el.btnSearchTopLogo.disabled = false;
+      }
+    }
+  }
+
+  function openGoogleLogoSearchTab() {
+    const raw = el.inputTopLogoSearch ? el.inputTopLogoSearch.value.trim() : "";
+    const q = (raw && !/^https?:\/\//i.test(raw))
+      ? (/\blogo\b/i.test(raw) ? raw : `${raw} logo png`)
+      : "logo png";
+    const url = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+    setLogoSearchStatus("Tab Google Images dibuka. Salin gambar/link, kembali lalu ketuk Tempel — atau unduh lalu Upload Galeri.");
+  }
+
   function openSettings() {
     const s = window.WDHWatermark.getSettings();
     activeSettingsSnapshot = Object.assign({}, s);
@@ -2770,9 +3410,22 @@
       el.addressSearchStatus.classList.remove("is-error");
     }
     setNearbyResultsExpanded(false);
+    setLogoSearchStatus("");
+    setLogoResultsExpanded(false);
     el.cardScaleRange.value = String(Math.round(s.cardScale * 100));
     el.cardScaleVal.textContent = `${Math.round(s.cardScale * 100)}%`;
-    el.toggleShowTopLogo.checked = s.showTopLogo !== false;
+
+    draftTopLogoDataUrl = String(s.customTopLogo || "").trim();
+    draftTopLogoSourceLabel = draftTopLogoDataUrl ? "Logo tersimpan" : "";
+    el.toggleShowTopLogo.checked = Boolean(s.showTopLogo && draftTopLogoDataUrl);
+    renderTopLogoPreview();
+    if (el.inputGoogleCseKey) {
+      try { el.inputGoogleCseKey.value = localStorage.getItem(GCSE_KEY_STORAGE) || ""; } catch (_) {}
+    }
+    if (el.inputGoogleCseCx) {
+      try { el.inputGoogleCseCx.value = localStorage.getItem(GCSE_CX_STORAGE) || ""; } catch (_) {}
+    }
+
     const logoScalePct = Math.round((Number.isFinite(s.topLogoScale) ? s.topLogoScale : 1) * 100);
     el.topLogoScaleRange.value = String(logoScalePct);
     el.topLogoScaleVal.textContent = `${logoScalePct}%`;
@@ -2788,6 +3441,7 @@
   function closeSettings(restore) {
     if (restore && activeSettingsSnapshot) {
       window.WDHWatermark.applySettings(activeSettingsSnapshot);
+      window.WDHWatermark.ensureCustomTopLogoLoaded(true);
     }
     el.settingsModal.hidden = true;
     refreshLiveMetaCache();
@@ -2795,22 +3449,57 @@
 
   async function saveSettings() {
     syncLockedLocationFields();
-    const patch = {
+    saveGoogleApiConfig();
+    const wantsLogo = Boolean(el.toggleShowTopLogo.checked);
+    let dataUrlToSave = draftTopLogoDataUrl;
+    const basePatch = {
       headerTitle: el.wmHeaderTitleInput.value.trim() || window.WDHWatermark.DEFAULT_HEADER_TITLE,
       panelAlpha: 0,
       cardScale: Number(el.cardScaleRange.value) / 100,
-      showTopLogo: el.toggleShowTopLogo.checked,
+      showTopLogo: Boolean(wantsLogo && dataUrlToSave),
       topLogoScale: Number(el.topLogoScaleRange.value) / 100,
       showAddress: el.toggleShowAddress.checked,
       customAddress: lockedCustomAddress,
       showCoords: el.toggleShowCoords.checked,
       customCoords: lockedCustomCoords
     };
-    window.WDHWatermark.applySettings(patch);
-    await window.WDHWatermark.ensureCustomTopLogoLoaded();
+
+    let saved = false;
+    let lastErr = null;
+    const attempts = dataUrlToSave
+      ? [{ dim: 0, q: 0.92 }, { dim: 320, q: 0.80 }, { dim: 220, q: 0.72 }]
+      : [{ dim: 0, q: 0.92 }];
+    for (const att of attempts) {
+      try {
+        const candidateUrl = (dataUrlToSave && att.dim > 0)
+          ? await downscaleLogoDataUrl(dataUrlToSave, att.dim, att.q)
+          : dataUrlToSave;
+        window.WDHWatermark.applySettings(Object.assign({}, basePatch, { customTopLogo: candidateUrl }));
+        draftTopLogoDataUrl = candidateUrl;
+        saved = true;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (!isQuotaError(err)) break;
+      }
+    }
+    if (!saved) {
+      const msg = isQuotaError(lastErr)
+        ? "Penyimpanan browser penuh — pilih logo lebih kecil."
+        : `Gagal menyimpan logo: ${(lastErr && lastErr.message) || "error"}`;
+      setLogoSearchStatus(msg, true);
+      toast(msg, 3400);
+      return;
+    }
+
+    await window.WDHWatermark.ensureCustomTopLogoLoaded(true);
     refreshLiveMetaCache();
     el.settingsModal.hidden = true;
-    toast("Pengaturan watermark disimpan.");
+    toast(
+      wantsLogo && !dataUrlToSave
+        ? "Pengaturan disimpan (belum ada logo — area atas judul dikosongkan)."
+        : "Pengaturan watermark disimpan."
+    );
   }
 
   async function fetchJsonWithTimeout(url, ms = 8000) {
@@ -3589,6 +4278,63 @@
     el.topLogoScaleRange.addEventListener("input", () => {
       el.topLogoScaleVal.textContent = `${el.topLogoScaleRange.value}%`;
     });
+    if (el.toggleShowTopLogo) {
+      el.toggleShowTopLogo.addEventListener("change", () => {
+        if (el.toggleShowTopLogo.checked && !draftTopLogoDataUrl) {
+          toast("Pilih logo lewat Upload Galeri atau Cari Logo agar tampil di atas judul.", 2800);
+        }
+        renderTopLogoPreview();
+      });
+    }
+    if (el.btnUploadTopLogo && el.inputUploadTopLogo) {
+      el.btnUploadTopLogo.addEventListener("click", () => el.inputUploadTopLogo.click());
+      el.inputUploadTopLogo.addEventListener("change", (ev) => {
+        const file = ev.target && ev.target.files ? ev.target.files[0] : null;
+        if (file) handleUploadLogoFile(file);
+      });
+    }
+    if (el.btnPasteTopLogo) {
+      el.btnPasteTopLogo.addEventListener("click", handlePasteTopLogo);
+    }
+    if (el.btnClearTopLogo) {
+      el.btnClearTopLogo.addEventListener("click", () => {
+        draftTopLogoDataUrl = "";
+        draftTopLogoSourceLabel = "";
+        if (el.toggleShowTopLogo) el.toggleShowTopLogo.checked = false;
+        clearLogoGridSelection();
+        renderTopLogoPreview();
+        setLogoSearchStatus("Logo dikosongkan. Tekan Terapkan untuk menyimpan.");
+        toast("Logo dikosongkan. Tekan Terapkan.");
+      });
+    }
+    if (el.btnSearchTopLogo) {
+      el.btnSearchTopLogo.addEventListener("click", findOnlineLogos);
+    }
+    if (el.inputTopLogoSearch) {
+      el.inputTopLogoSearch.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          findOnlineLogos();
+        }
+      });
+    }
+    if (el.btnToggleTopLogoResults) {
+      el.btnToggleTopLogoResults.addEventListener("click", () => {
+        const isOpen = el.btnToggleTopLogoResults.getAttribute("aria-expanded") === "true";
+        setLogoResultsExpanded(!isOpen);
+      });
+    }
+    if (el.btnOpenGoogleLogoSearch) {
+      el.btnOpenGoogleLogoSearch.addEventListener("click", openGoogleLogoSearchTab);
+    }
+    if (el.btnClearGoogleApi) {
+      el.btnClearGoogleApi.addEventListener("click", () => {
+        if (el.inputGoogleCseKey) el.inputGoogleCseKey.value = "";
+        if (el.inputGoogleCseCx) el.inputGoogleCseCx.value = "";
+        saveGoogleApiConfig();
+        toast("Konfigurasi Google API dikosongkan.");
+      });
+    }
     el.btnRefreshGps.addEventListener("click", fetchGps);
     if (el.btnClearCustomAddress) {
       el.btnClearCustomAddress.addEventListener("click", () => {
@@ -3675,7 +4421,7 @@
 
     window.WDHSync.onChange(() => { refreshLiveMetaCache(); refreshStatusAndHistory(); });
     window.addEventListener("pageshow", () => {
-      window.WDHWatermark.ensureCustomTopLogoLoaded();
+      window.WDHWatermark.ensureCustomTopLogoLoaded(true);
       refreshRecentPhotos();
       refreshStatusAndHistory();
       if (Date.now() >= allowNativeExitUntil) armBackGuard();
@@ -3689,6 +4435,10 @@
       if (ev.key === window.WDHWatermark.KEYS.customArea && document.activeElement !== el.inputAreaCustom) {
         setAreaValue(localStorage.getItem(window.WDHWatermark.KEYS.customArea) || "");
         syncHudMetaFromMain();
+      }
+      if (ev.key === window.WDHWatermark.KEYS.customTopLogo || ev.key === window.WDHWatermark.KEYS.showTopLogo) {
+        window.WDHWatermark.ensureCustomTopLogoLoaded(true);
+        refreshLiveMetaCache();
       }
     });
   }
@@ -3816,7 +4566,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261230-2-r13").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261230-2-r14").catch(() => {});
     });
   }
 
@@ -3832,9 +4582,9 @@
   registerSw();
 })();
 
-/* === V2-r13 (build 20261230-2-r13): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r14 (build 20261230-2-r14): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261230-2-r13";
+  const BUILD_TAG = "20261230-2-r14";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   window.__SATURN_OFFSCREEN_CACHE__ = {
