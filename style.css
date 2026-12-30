@@ -1,4 +1,4 @@
-/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r11) */
+/* style.css — Tema Dark Teal + PCB Grid + Gold Neon (V2 r12) */
 :root {
   --bg-deep: #04161a;
   --bg-surface: #072227;
@@ -1886,13 +1886,48 @@ body.is-video-cam-fs {
   color: #fca5a5;
 }
 
+.nearby-results-toggle {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 4px;
+  margin-top: 2px;
+  border-top: 1px solid var(--line-subtle);
+  border-bottom: 1px solid var(--line-subtle);
+  font-size: 0.80rem;
+  font-weight: 600;
+  color: var(--cyan);
+  line-height: 1.3;
+}
+
+.nearby-results-toggle:hover,
+.nearby-results-toggle:focus-visible {
+  color: var(--gold);
+  background: rgba(0, 229, 255, 0.06);
+}
+
+.nearby-results-toggle-label {
+  min-width: 0;
+  text-align: left;
+}
+
+.nearby-results-chevron {
+  flex: 0 0 auto;
+  display: inline-block;
+  font-size: 0.90rem;
+  line-height: 1;
+  transition: transform 0.16s ease;
+}
+
+.nearby-results-toggle[aria-expanded="true"] .nearby-results-chevron {
+  transform: rotate(180deg);
+}
+
 .nearby-results {
   display: flex;
   flex-direction: column;
   max-height: 185px;
   overflow-y: auto;
-  margin-top: 2px;
-  border-top: 1px solid var(--line-subtle);
+  margin-top: 0;
 }
 
 .nearby-result-item {

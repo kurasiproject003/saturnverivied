@@ -1,6 +1,9 @@
 /**
- * app.js — Pengendali utama SATURN CAM Offline (V2-r11)
- * Pembaruan V2-r11 (build 20261230-2-r11):
+ * app.js — Pengendali utama SATURN CAM Offline (V2-r12)
+ * Pembaruan V2-r12 (build 20261230-2-r12):
+ * - Daftar hasil pencarian alamat dibuat dropdown buka–tutup (auto-buka saat hasil
+ *   ditemukan, auto-tutup setelah salah satu alamat dipilih).
+ * Pembaruan sebelumnya V2-r11 (build 20261230-2-r11):
  * - Penyelarasan tombol Share WA Lightbox (#btnLightboxShareWa) ke gaya teks hijau polos
  *   .btn-wa-text + ikon SVG WhatsApp tanpa kotak.
  * - Sinkronisasi tag build ke 20261230-2-r11 (APP_VERSION sync.js & cache SW ikut naik).
@@ -301,6 +304,8 @@
     inputAddressSearch: $("inputAddressSearch"),
     btnFindNearbyAddress: $("btnFindNearbyAddress"),
     addressSearchStatus: $("addressSearchStatus"),
+    btnToggleNearbyResults: $("btnToggleNearbyResults"),
+    nearbyResultsToggleLabel: $("nearbyResultsToggleLabel"),
     addressSearchResults: $("addressSearchResults"),
     toggleShowCoords: $("toggleShowCoords"),
     inputCustomCoords: $("inputCustomCoords"),
@@ -2717,6 +2722,7 @@
       el.addressSearchStatus.textContent = "";
       el.addressSearchStatus.classList.remove("is-error");
     }
+    setNearbyResultsExpanded(false);
     el.cardScaleRange.value = String(Math.round(s.cardScale * 100));
     el.cardScaleVal.textContent = `${Math.round(s.cardScale * 100)}%`;
     el.toggleShowTopLogo.checked = s.showTopLogo !== false;
@@ -2845,11 +2851,28 @@
     el.addressSearchStatus.classList.toggle("is-error", Boolean(isError));
   }
 
+  function setNearbyResultsExpanded(expanded) {
+    const hasItems = Boolean(
+      el.addressSearchResults && el.addressSearchResults.childElementCount > 0
+    );
+    const isOpen = Boolean(expanded && hasItems);
+    if (el.addressSearchResults) {
+      el.addressSearchResults.hidden = !isOpen;
+    }
+    if (el.btnToggleNearbyResults) {
+      el.btnToggleNearbyResults.hidden = !hasItems;
+      el.btnToggleNearbyResults.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+  }
+
   function renderNearbyAddressResults(addresses) {
     if (!el.addressSearchResults) return;
     el.addressSearchResults.innerHTML = "";
     if (!addresses.length) {
-      el.addressSearchResults.hidden = true;
+      if (el.nearbyResultsToggleLabel) {
+        el.nearbyResultsToggleLabel.textContent = "Hasil Alamat (0)";
+      }
+      setNearbyResultsExpanded(false);
       return;
     }
     const currentAddrLow = (el.inputCustomAddress ? el.inputCustomAddress.value : "").trim().toLowerCase();
@@ -2870,12 +2893,16 @@
           n.classList.toggle("is-selected", act);
           n.setAttribute("aria-selected", act ? "true" : "false");
         });
+        setNearbyResultsExpanded(false);
         setNearbyStatus("Alamat dipasang ke kolom alamat. Tekan Terapkan untuk menyimpan.");
         toast("Alamat dipakai untuk watermark. Tekan Terapkan.", 2200);
       });
       el.addressSearchResults.appendChild(btn);
     }
-    el.addressSearchResults.hidden = false;
+    if (el.nearbyResultsToggleLabel) {
+      el.nearbyResultsToggleLabel.textContent = `Hasil Alamat (${addresses.length})`;
+    }
+    setNearbyResultsExpanded(true);
   }
 
   async function findNearbyAddresses() {
@@ -3511,6 +3538,12 @@
     if (el.btnFindNearbyAddress) {
       el.btnFindNearbyAddress.addEventListener("click", findNearbyAddresses);
     }
+    if (el.btnToggleNearbyResults) {
+      el.btnToggleNearbyResults.addEventListener("click", () => {
+        const isOpen = el.btnToggleNearbyResults.getAttribute("aria-expanded") === "true";
+        setNearbyResultsExpanded(!isOpen);
+      });
+    }
     if (el.inputAddressSearch) {
       el.inputAddressSearch.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter") {
@@ -3700,7 +3733,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261230-2-r11").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261230-2-r12").catch(() => {});
     });
   }
 
@@ -3716,9 +3749,9 @@
   registerSw();
 })();
 
-/* === V2-r11 (build 20261230-2-r11): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r12 (build 20261230-2-r12): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261230-2-r11";
+  const BUILD_TAG = "20261230-2-r12";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   window.__SATURN_OFFSCREEN_CACHE__ = {

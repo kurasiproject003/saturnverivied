@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261230-2-r11" />
+  <link rel="stylesheet" href="./style.css?v=20261230-2-r12" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="SATURN CAM" />
       <div>
         <h1 class="brand-title">SATURN CAM</h1>
-        <span class="brand-sub">V2 r11</span>
+        <span class="brand-sub">V2 r12</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -368,6 +368,17 @@
           <button type="button" class="btn-bare is-gold" id="btnFindNearbyAddress">Cari Alamat</button>
         </div>
         <div class="nearby-status" id="addressSearchStatus" hidden></div>
+        <button
+          type="button"
+          class="btn-bare nearby-results-toggle"
+          id="btnToggleNearbyResults"
+          aria-expanded="false"
+          aria-controls="addressSearchResults"
+          hidden
+        >
+          <span class="nearby-results-toggle-label" id="nearbyResultsToggleLabel">Hasil Alamat (0)</span>
+          <span class="nearby-results-chevron" aria-hidden="true">▾</span>
+        </button>
         <div class="nearby-results" id="addressSearchResults" role="listbox" aria-label="Hasil pencarian alamat terdekat" hidden></div>
       </div>
 
@@ -408,10 +419,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261230-2-r11"></script>
-  <script src="./offline-db.js?v=20261230-2-r11"></script>
-  <script src="./watermark.js?v=20261230-2-r11"></script>
-  <script src="./sync.js?v=20261230-2-r11"></script>
-  <script src="./app.js?v=20261230-2-r11"></script>
+  <script src="./firebase-config.js?v=20261230-2-r12"></script>
+  <script src="./offline-db.js?v=20261230-2-r12"></script>
+  <script src="./watermark.js?v=20261230-2-r12"></script>
+  <script src="./sync.js?v=20261230-2-r12"></script>
+  <script src="./app.js?v=20261230-2-r12"></script>
 </body>
 </html>
