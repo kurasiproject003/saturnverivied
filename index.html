@@ -34,7 +34,7 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./style.css?v=20261230-2-r12" />
+  <link rel="stylesheet" href="./style.css?v=20261230-2-r13" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <img class="brand-icon" src="./icon-192.png" alt="SATURN CAM" />
       <div>
         <h1 class="brand-title">SATURN CAM</h1>
-        <span class="brand-sub">V2 r12</span>
+        <span class="brand-sub">V2 r13</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -359,7 +359,20 @@
         <input type="checkbox" id="toggleShowAddress" />
       </div>
       <div class="field">
-        <input type="text" id="inputCustomAddress" placeholder="Alamat kustom (opsional)" />
+        <input
+          type="text"
+          id="inputCustomAddress"
+          class="is-readonly"
+          placeholder="Belum dipilih — gunakan Cari Alamat atau Ambil GPS"
+          readonly
+          aria-readonly="true"
+          inputmode="none"
+          autocomplete="off"
+        />
+        <div class="readonly-meta-row">
+          <span class="readonly-hint">Hanya dari Cari Alamat / Ambil GPS</span>
+          <button type="button" class="btn-bare is-muted-action" id="btnClearCustomAddress">Kosongkan</button>
+        </div>
       </div>
       <div class="field nearby-search-block">
         <label for="inputAddressSearch">Cari Alamat Terdekat</label>
@@ -387,10 +400,20 @@
         <input type="checkbox" id="toggleShowCoords" />
       </div>
       <div class="field">
-        <input type="text" id="inputCustomCoords" placeholder="Koordinat DMS (contoh: 6°20&#39;37.2&quot;S, 106°44&#39;15.1&quot;E)" />
+        <input
+          type="text"
+          id="inputCustomCoords"
+          class="is-readonly"
+          placeholder="Belum ada koordinat — ketuk Ambil GPS"
+          readonly
+          aria-readonly="true"
+          inputmode="none"
+          autocomplete="off"
+        />
       </div>
-      <div class="status-pills">
+      <div class="status-pills readonly-actions-row">
         <button type="button" class="btn-bare is-cyan" id="btnRefreshGps">⌖ Ambil GPS</button>
+        <button type="button" class="btn-bare is-muted-action" id="btnClearCustomCoords">Kosongkan</button>
       </div>
 
       <div class="status-pills" style="justify-content: space-between; border-top: 1px solid var(--line-subtle); padding-top: 10px;">
@@ -419,10 +442,10 @@
 
   <div class="toast" id="toastBox" hidden role="status" aria-live="polite"></div>
 
-  <script src="./firebase-config.js?v=20261230-2-r12"></script>
-  <script src="./offline-db.js?v=20261230-2-r12"></script>
-  <script src="./watermark.js?v=20261230-2-r12"></script>
-  <script src="./sync.js?v=20261230-2-r12"></script>
-  <script src="./app.js?v=20261230-2-r12"></script>
+  <script src="./firebase-config.js?v=20261230-2-r13"></script>
+  <script src="./offline-db.js?v=20261230-2-r13"></script>
+  <script src="./watermark.js?v=20261230-2-r13"></script>
+  <script src="./sync.js?v=20261230-2-r13"></script>
+  <script src="./app.js?v=20261230-2-r13"></script>
 </body>
 </html>

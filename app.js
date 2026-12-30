@@ -1,6 +1,12 @@
 /**
- * app.js — Pengendali utama SATURN CAM Offline (V2-r12)
- * Pembaruan V2-r12 (build 20261230-2-r12):
+ * app.js — Pengendali utama SATURN CAM Offline (V2-r13)
+ * Pembaruan V2-r13 (build 20261230-2-r13):
+ * - Kolom alamat (#inputCustomAddress) dan koordinat GPS (#inputCustomCoords)
+ *   dikunci readonly (tanpa keyboard/edit manual); hanya bisa diisi lewat
+ *   Cari Alamat Terdekat, Ambil GPS, atau dikosongkan dengan tombol Kosongkan.
+ * - Penjagaan nilai terkunci di memori saat Terapkan agar edit manual lewat DOM
+ *   tidak dapat masuk ke pengaturan watermark.
+ * Pembaruan sebelumnya V2-r12 (build 20261230-2-r12):
  * - Daftar hasil pencarian alamat dibuat dropdown buka–tutup (auto-buka saat hasil
  *   ditemukan, auto-tutup setelah salah satu alamat dipilih).
  * Pembaruan sebelumnya V2-r11 (build 20261230-2-r11):
@@ -301,6 +307,7 @@
     topLogoScaleVal: $("topLogoScaleVal"),
     toggleShowAddress: $("toggleShowAddress"),
     inputCustomAddress: $("inputCustomAddress"),
+    btnClearCustomAddress: $("btnClearCustomAddress"),
     inputAddressSearch: $("inputAddressSearch"),
     btnFindNearbyAddress: $("btnFindNearbyAddress"),
     addressSearchStatus: $("addressSearchStatus"),
@@ -310,6 +317,7 @@
     toggleShowCoords: $("toggleShowCoords"),
     inputCustomCoords: $("inputCustomCoords"),
     btnRefreshGps: $("btnRefreshGps"),
+    btnClearCustomCoords: $("btnClearCustomCoords"),
     btnResetSwCache: $("btnResetSwCache"),
     btnSignOut: $("btnSignOut"),
     btnCancelSettings: $("btnCancelSettings"),
@@ -399,6 +407,8 @@
 
   // State Pengaturan, Riwayat & Lightbox
   let activeSettingsSnapshot = null;
+  let lockedCustomAddress = "";
+  let lockedCustomCoords = "";
   let recentObjectUrls = [];
   const recentUrlByCode = new Map();
   const preloadedUrlSet = new Set();
@@ -2713,6 +2723,43 @@
   }
 
   // ---------------- Modal Pengaturan ----------------
+  function syncLockedLocationFields() {
+    if (el.inputCustomAddress) {
+      el.inputCustomAddress.readOnly = true;
+      el.inputCustomAddress.value = lockedCustomAddress;
+    }
+    if (el.btnClearCustomAddress) {
+      el.btnClearCustomAddress.disabled = !lockedCustomAddress;
+    }
+    if (el.inputCustomCoords) {
+      el.inputCustomCoords.readOnly = true;
+      el.inputCustomCoords.value = lockedCustomCoords;
+    }
+    if (el.btnClearCustomCoords) {
+      el.btnClearCustomCoords.disabled = !lockedCustomCoords;
+    }
+  }
+
+  function setLockedCustomAddress(val) {
+    lockedCustomAddress = String(val == null ? "" : val).trim();
+    syncLockedLocationFields();
+  }
+
+  function setLockedCustomCoords(val) {
+    lockedCustomCoords = String(val == null ? "" : val).trim();
+    syncLockedLocationFields();
+  }
+
+  function syncNearbySelectedHighlight() {
+    if (!el.addressSearchResults) return;
+    const currentAddrLow = lockedCustomAddress.toLowerCase();
+    el.addressSearchResults.querySelectorAll(".nearby-result-item").forEach((n) => {
+      const act = Boolean(currentAddrLow && (n.textContent || "").trim().toLowerCase() === currentAddrLow);
+      n.classList.toggle("is-selected", act);
+      n.setAttribute("aria-selected", act ? "true" : "false");
+    });
+  }
+
   function openSettings() {
     const s = window.WDHWatermark.getSettings();
     activeSettingsSnapshot = Object.assign({}, s);
@@ -2730,9 +2777,10 @@
     el.topLogoScaleRange.value = String(logoScalePct);
     el.topLogoScaleVal.textContent = `${logoScalePct}%`;
     el.toggleShowAddress.checked = s.showAddress;
-    el.inputCustomAddress.value = s.customAddress;
     el.toggleShowCoords.checked = s.showCoords;
-    el.inputCustomCoords.value = s.customCoords;
+    setLockedCustomAddress(s.customAddress);
+    setLockedCustomCoords(s.customCoords);
+    syncNearbySelectedHighlight();
 
     el.settingsModal.hidden = false;
   }
@@ -2746,6 +2794,7 @@
   }
 
   async function saveSettings() {
+    syncLockedLocationFields();
     const patch = {
       headerTitle: el.wmHeaderTitleInput.value.trim() || window.WDHWatermark.DEFAULT_HEADER_TITLE,
       panelAlpha: 0,
@@ -2753,9 +2802,9 @@
       showTopLogo: el.toggleShowTopLogo.checked,
       topLogoScale: Number(el.topLogoScaleRange.value) / 100,
       showAddress: el.toggleShowAddress.checked,
-      customAddress: el.inputCustomAddress.value.trim(),
+      customAddress: lockedCustomAddress,
       showCoords: el.toggleShowCoords.checked,
-      customCoords: el.inputCustomCoords.value.trim()
+      customCoords: lockedCustomCoords
     };
     window.WDHWatermark.applySettings(patch);
     await window.WDHWatermark.ensureCustomTopLogoLoaded();
@@ -2875,7 +2924,7 @@
       setNearbyResultsExpanded(false);
       return;
     }
-    const currentAddrLow = (el.inputCustomAddress ? el.inputCustomAddress.value : "").trim().toLowerCase();
+    const currentAddrLow = lockedCustomAddress.toLowerCase();
     for (const addr of addresses) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -2886,13 +2935,9 @@
       if (selected) btn.classList.add("is-selected");
       btn.textContent = addr;
       btn.addEventListener("click", () => {
-        el.inputCustomAddress.value = addr;
+        setLockedCustomAddress(addr);
         el.toggleShowAddress.checked = true;
-        el.addressSearchResults.querySelectorAll(".nearby-result-item").forEach((n) => {
-          const act = n === btn;
-          n.classList.toggle("is-selected", act);
-          n.setAttribute("aria-selected", act ? "true" : "false");
-        });
+        syncNearbySelectedHighlight();
         setNearbyResultsExpanded(false);
         setNearbyStatus("Alamat dipasang ke kolom alamat. Tekan Terapkan untuk menyimpan.");
         toast("Alamat dipakai untuk watermark. Tekan Terapkan.", 2200);
@@ -2981,7 +3026,7 @@
     } catch (err) {
       if (seq !== nearbySearchSeq) return;
       const msg = err && err.message ? err.message : String(err || "gagal");
-      setNearbyStatus(`Pencarian alamat gagal (${msg}). Pastikan GPS/internet aktif atau ketik manual.`, true);
+      setNearbyStatus(`Pencarian alamat gagal (${msg}). Pastikan GPS/internet aktif lalu coba lagi.`, true);
     } finally {
       if (seq === nearbySearchSeq && el.btnFindNearbyAddress) {
         el.btnFindNearbyAddress.disabled = false;
@@ -2997,21 +3042,31 @@
     toast("Mengambil lokasi GPS…");
     try {
       const gps = await getCurrentPositionPromise(12000);
-      el.inputCustomCoords.value = window.WDHWatermark.formatDMS(gps.lat, gps.lng);
+      setLockedCustomCoords(window.WDHWatermark.formatDMS(gps.lat, gps.lng));
       el.toggleShowCoords.checked = true;
-      toast("Koordinat GPS diperbarui.");
-      if (navigator.onLine && !el.inputCustomAddress.value.trim()) {
+      if (navigator.onLine && !lockedCustomAddress) {
+        toast("Koordinat GPS diperbarui. Mengambil alamat…");
         try {
           const json = await fetchJsonWithTimeout(
             `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${gps.lat}&lon=${gps.lng}&addressdetails=1&accept-language=id`,
             7000
           );
           const formatted = formatNominatimAddress(json);
-          if (formatted) {
-            el.inputCustomAddress.value = formatted;
+          if (formatted && !lockedCustomAddress) {
+            setLockedCustomAddress(formatted);
             el.toggleShowAddress.checked = true;
+            syncNearbySelectedHighlight();
+            toast("Koordinat GPS & alamat diperbarui.");
+          } else {
+            toast("Koordinat GPS diperbarui.");
           }
-        } catch (_) {}
+        } catch (_) {
+          toast("Koordinat GPS diperbarui.");
+        }
+      } else if (lockedCustomAddress) {
+        toast("Koordinat GPS diperbarui. Ketuk Kosongkan / Cari Alamat untuk mengganti alamat.", 3000);
+      } else {
+        toast("Koordinat GPS diperbarui.");
       }
     } catch (err) {
       toast("GPS gagal: " + (err.message || err));
@@ -3535,6 +3590,34 @@
       el.topLogoScaleVal.textContent = `${el.topLogoScaleRange.value}%`;
     });
     el.btnRefreshGps.addEventListener("click", fetchGps);
+    if (el.btnClearCustomAddress) {
+      el.btnClearCustomAddress.addEventListener("click", () => {
+        setLockedCustomAddress("");
+        syncNearbySelectedHighlight();
+        setNearbyStatus("Alamat dikosongkan. Gunakan Cari Alamat atau Ambil GPS, lalu tekan Terapkan.");
+        toast("Alamat dikosongkan. Tekan Terapkan untuk menyimpan.");
+      });
+    }
+    if (el.btnClearCustomCoords) {
+      el.btnClearCustomCoords.addEventListener("click", () => {
+        setLockedCustomCoords("");
+        toast("Koordinat GPS dikosongkan. Tekan Terapkan untuk menyimpan.");
+      });
+    }
+    [
+      [el.inputCustomAddress, () => lockedCustomAddress],
+      [el.inputCustomCoords, () => lockedCustomCoords]
+    ].forEach(([node, getter]) => {
+      if (!node) return;
+      node.readOnly = true;
+      ["beforeinput", "paste", "cut", "drop"].forEach((evt) => {
+        node.addEventListener(evt, (ev) => ev.preventDefault());
+      });
+      node.addEventListener("input", () => {
+        const expected = getter();
+        if (node.value !== expected) node.value = expected;
+      });
+    });
     if (el.btnFindNearbyAddress) {
       el.btnFindNearbyAddress.addEventListener("click", findNearbyAddresses);
     }
@@ -3733,7 +3816,7 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20261230-2-r12").catch(() => {});
+      navigator.serviceWorker.register("./sw.js?v=20261230-2-r13").catch(() => {});
     });
   }
 
@@ -3749,9 +3832,9 @@
   registerSw();
 })();
 
-/* === V2-r12 (build 20261230-2-r12): Second-Tick Hook & Auto-Rotation === */
+/* === V2-r13 (build 20261230-2-r13): Second-Tick Hook & Auto-Rotation === */
 (function initV2R5RuntimeHooks() {
-  const BUILD_TAG = "20261230-2-r12";
+  const BUILD_TAG = "20261230-2-r13";
   window.__SATURN_BUILD__ = BUILD_TAG;
 
   window.__SATURN_OFFSCREEN_CACHE__ = {
